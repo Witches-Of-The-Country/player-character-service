@@ -80,6 +80,105 @@ class HomebrewCreationControllerTest {
     }
 
     @Test
+    @DisplayName("POST /api/reference/spells with typed mechanicalProperties object and statusEffects returns 201 Created")
+    void shouldCreateSpellWithTypedMechanicsObjectAndStatusEffects() throws Exception {
+        UUID spellId = UUID.randomUUID();
+        UUID statusEffectId = UUID.randomUUID();
+        SpellDto spellDto = new SpellDto(
+                spellId, "HOMEBREW", "explosao-arcana", "Arcane Blast", "Explosão Arcana",
+                1, "Evocação", "1 ação", "18 metros", "V, S", "Instantânea", "Explode em força arcana.", "HOMEBREW",
+                new com.dungeoneer.playerCharacter.domain.model.SpellMechanics(
+                        com.dungeoneer.playerCharacter.domain.model.SpellMechanics.AttackType.RANGED_SPELL,
+                        null,
+                        com.dungeoneer.playerCharacter.domain.model.SpellMechanics.SaveEffect.NONE,
+                        java.util.List.of(new com.dungeoneer.playerCharacter.domain.model.SpellMechanics.SpellDamageRoll(
+                                3, "D6", "FORCE", false, null, false, 1
+                        )),
+                        java.util.List.of(),
+                        java.util.List.of(new com.dungeoneer.playerCharacter.domain.model.SpellMechanics.SpellTempHpRoll(
+                                1, "D4", 4, false, 1
+                        )),
+                        "Aumenta em 1d6 por nível."
+                ),
+                java.util.List.of(new com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto(
+                        UUID.randomUUID(), statusEffectId, "prone", "Caído", "Prone", "Caído", "ON_HIT", null, 1, false, "SELF"
+                ))
+        );
+
+        when(createHomebrewUseCase.createSpell(eq(userId), any(CreateHomebrewSpellRequest.class))).thenReturn(spellDto);
+
+        String json = """
+                {
+                    "name": "Explosão Arcana",
+                    "level": 1,
+                    "school": "Evocação",
+                    "description": "Explode em força arcana.",
+                    "mechanicalProperties": {
+                        "attackType": "RANGED_SPELL",
+                        "damageRolls": [
+                            {
+                                "diceCount": 3,
+                                "diceType": "D6",
+                                "damageType": "FORCE",
+                                "conditional": false,
+                                "cantripScaling": false,
+                                "upcastDicePerLevel": 1
+                            }
+                        ],
+                        "higherLevelsDescription": "Aumenta em 1d6 por nível."
+                    },
+                    "statusEffects": [
+                        {
+                            "statusEffectId": "%s",
+                            "triggerType": "ON_HIT",
+                            "durationRounds": 1,
+                            "repeatSaveEndOfTurn": false,
+                            "targetType": "SELF"
+                        }
+                    ]
+                }
+                """.formatted(statusEffectId);
+
+        mockMvc.perform(post("/api/reference/spells")
+                        .header("X-User-Id", userId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mechanicalProperties.damageRolls[0].diceType").value("D6"))
+                .andExpect(jsonPath("$.mechanicalProperties.tempHpRolls[0].diceType").value("D4"))
+                .andExpect(jsonPath("$.statusEffects[0].slug").value("prone"))
+                .andExpect(jsonPath("$.statusEffects[0].targetType").value("SELF"));
+    }
+
+    @Test
+    @DisplayName("POST /api/reference/spells with negative diceCount returns 422 Unprocessable Entity")
+    void shouldRejectNegativeDiceCountInMechanicalProperties() throws Exception {
+        String json = """
+                {
+                    "name": "Magia Inválida",
+                    "level": 1,
+                    "school": "Evocação",
+                    "description": "Descrição válida",
+                    "mechanicalProperties": {
+                        "damageRolls": [
+                            {
+                                "diceCount": -1,
+                                "diceType": "D6",
+                                "damageType": "FIRE"
+                            }
+                        ]
+                    }
+                }
+                """;
+
+        mockMvc.perform(post("/api/reference/spells")
+                        .header("X-User-Id", userId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("POST /api/reference/spells with invalid payload returns 400 Bad Request with RFC 7807")
     void shouldReturn400WhenSpellPayloadIsInvalid() throws Exception {
         String json = """

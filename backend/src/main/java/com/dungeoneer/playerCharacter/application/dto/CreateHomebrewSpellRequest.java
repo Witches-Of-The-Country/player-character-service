@@ -1,10 +1,13 @@
 package com.dungeoneer.playerCharacter.application.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 public record CreateHomebrewSpellRequest(
         @NotBlank(message = "Spell name cannot be blank")
@@ -39,7 +42,11 @@ public record CreateHomebrewSpellRequest(
         @Size(max = 4000, message = "Description cannot exceed 4000 characters")
         String description,
 
-        String mechanicalProperties
+        @Valid
+        SpellMechanicsRequest mechanicalProperties,
+
+        @Valid
+        List<SpellStatusEffectRequest> statusEffects
 ) {
     public CreateHomebrewSpellRequest(
             String name,
@@ -52,6 +59,21 @@ public record CreateHomebrewSpellRequest(
             String duration,
             String description
     ) {
-        this(name, nameEn, level, school, castingTime, rangeArea, components, duration, description, "{}");
+        this(name, nameEn, level, school, castingTime, rangeArea, components, duration, description, null, List.of());
+    }
+
+    public CreateHomebrewSpellRequest(
+            String name,
+            String nameEn,
+            Integer level,
+            String school,
+            String castingTime,
+            String rangeArea,
+            String components,
+            String duration,
+            String description,
+            SpellMechanicsRequest mechanicalProperties
+    ) {
+        this(name, nameEn, level, school, castingTime, rangeArea, components, duration, description, mechanicalProperties, List.of());
     }
 }

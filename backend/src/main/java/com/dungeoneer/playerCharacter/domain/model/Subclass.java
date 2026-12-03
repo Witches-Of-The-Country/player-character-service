@@ -16,6 +16,9 @@ public class Subclass {
     private final String description;
     private final String source;
     private final UUID ownerId;
+    private final SpellcastingType spellcastingType;
+    private final String spellcastingAbility;
+    private final SpellPreparationType spellPreparationType;
 
     public Subclass(
             UUID id,
@@ -27,6 +30,23 @@ public class Subclass {
             String description,
             String source,
             UUID ownerId
+    ) {
+        this(id, archetypeId, ruleset, slug, nameEn, name, description, source, ownerId, null, null, null);
+    }
+
+    public Subclass(
+            UUID id,
+            UUID archetypeId,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String description,
+            String source,
+            UUID ownerId,
+            SpellcastingType spellcastingType,
+            String spellcastingAbility,
+            SpellPreparationType spellPreparationType
     ) {
         if (id == null) {
             throw new CharacterValidationException("Subclass id cannot be null.");
@@ -53,6 +73,21 @@ public class Subclass {
         this.description = description != null ? description.trim() : "";
         this.source = source != null && !source.trim().isEmpty() ? source.trim() : "SRD";
         this.ownerId = ownerId;
+        this.spellcastingType = spellcastingType;
+        this.spellcastingAbility = spellcastingAbility;
+        this.spellPreparationType = spellPreparationType;
+    }
+
+    public SpellcastingType getSpellcastingType() {
+        return spellcastingType;
+    }
+
+    public String getSpellcastingAbility() {
+        return spellcastingAbility;
+    }
+
+    public SpellPreparationType getSpellPreparationType() {
+        return spellPreparationType;
     }
 
     public UUID getId() {

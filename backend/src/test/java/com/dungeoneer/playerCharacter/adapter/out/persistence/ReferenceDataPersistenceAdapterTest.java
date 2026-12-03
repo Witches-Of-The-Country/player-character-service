@@ -71,6 +71,31 @@ class ReferenceDataPersistenceAdapterTest {
     }
 
     @Test
+    @DisplayName("V34 backfills mechanical_properties and spell_status_effects for SRD 2014 and 2024 spells")
+    void shouldHaveBackfilledSrdSpellMechanicsAndStatusEffectsAfterV34() {
+        List<SpellJpaEntity> fireball2014 = adapter.findSpellsWithCursor(Ruleset.SRD_2014, List.of(3), null, "Fireball", null, null, 10, null);
+        assertThat(fireball2014).isNotEmpty();
+        var fbMech = SpellJpaEntity.deserializeMechanics(fireball2014.get(0).getMechanicalProperties());
+        assertThat(fbMech.damageRolls()).isNotEmpty();
+        assertThat(fbMech.damageRolls().get(0).diceCount()).isEqualTo(8);
+        assertThat(fbMech.damageRolls().get(0).diceType()).isEqualTo("D6");
+
+        List<SpellJpaEntity> cure2024 = adapter.findSpellsWithCursor(Ruleset.SRD_2024, List.of(1), null, "Cure Wounds", null, null, 10, null);
+        assertThat(cure2024).isNotEmpty();
+        var cwMech = SpellJpaEntity.deserializeMechanics(cure2024.get(0).getMechanicalProperties());
+        assertThat(cwMech.healingRolls()).isNotEmpty();
+        assertThat(cwMech.healingRolls().get(0).diceCount()).isEqualTo(2);
+        assertThat(cwMech.healingRolls().get(0).diceType()).isEqualTo("D8");
+
+        List<SpellJpaEntity> holdPerson2014 = adapter.findSpellsWithCursor(Ruleset.SRD_2014, List.of(2), null, "Hold Person", null, null, 10, null);
+        assertThat(holdPerson2014).isNotEmpty();
+        var effectsBySpell = adapter.findSpellStatusEffectsBySpellIds(List.of(holdPerson2014.get(0).getId()));
+        assertThat(effectsBySpell.get(holdPerson2014.get(0).getId()))
+                .isNotNull()
+                .anyMatch(se -> "paralyzed".equals(se.slug()));
+    }
+
+    @Test
     @DisplayName("should query cursor paginated spells and search via FTS")
     void shouldFindSpellsWithCursorAndFts() {
         var spells = adapter.findSpellsWithCursor(null, null, null, null, null, null, 10);

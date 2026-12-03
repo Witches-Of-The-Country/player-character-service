@@ -2,7 +2,9 @@ package com.dungeoneer.playerCharacter.application.dto;
 
 import com.dungeoneer.playerCharacter.adapter.out.persistence.SpellJpaEntity;
 import com.dungeoneer.playerCharacter.domain.model.Spell;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
 
+import java.util.List;
 import java.util.UUID;
 
 public record SpellDto(
@@ -19,8 +21,14 @@ public record SpellDto(
         String duration,
         String description,
         String source,
-        String mechanicalProperties
+        SpellMechanics mechanicalProperties,
+        List<SpellStatusEffectDto> statusEffects
 ) {
+    public SpellDto {
+        mechanicalProperties = mechanicalProperties != null ? mechanicalProperties : SpellMechanics.empty();
+        statusEffects = statusEffects != null ? List.copyOf(statusEffects) : List.of();
+    }
+
     public SpellDto(
             UUID id,
             String ruleset,
@@ -36,10 +44,14 @@ public record SpellDto(
             String description,
             String source
     ) {
-        this(id, ruleset, slug, nameEn, name, level, school, castingTime, rangeArea, components, duration, description, source, "{}");
+        this(id, ruleset, slug, nameEn, name, level, school, castingTime, rangeArea, components, duration, description, source, SpellMechanics.empty(), List.of());
     }
 
     public static SpellDto fromEntity(SpellJpaEntity entity) {
+        return fromEntity(entity, List.of());
+    }
+
+    public static SpellDto fromEntity(SpellJpaEntity entity, List<SpellStatusEffectDto> statusEffects) {
         return new SpellDto(
                 entity.getId(),
                 entity.getRuleset() != null ? entity.getRuleset().name() : null,
@@ -54,11 +66,16 @@ public record SpellDto(
                 entity.getDuration(),
                 entity.getDescription(),
                 entity.getSource(),
-                entity.getMechanicalProperties()
+                SpellJpaEntity.deserializeMechanics(entity.getMechanicalProperties()),
+                statusEffects
         );
     }
 
     public static SpellDto fromDomain(Spell spell) {
+        return fromDomain(spell, List.of());
+    }
+
+    public static SpellDto fromDomain(Spell spell, List<SpellStatusEffectDto> statusEffects) {
         return new SpellDto(
                 spell.getId(),
                 spell.getRuleset() != null ? spell.getRuleset().name() : null,
@@ -73,7 +90,8 @@ public record SpellDto(
                 spell.getDuration(),
                 spell.getDescription(),
                 spell.getSource(),
-                spell.getMechanicalProperties()
+                spell.getMechanics(),
+                statusEffects
         );
     }
 }

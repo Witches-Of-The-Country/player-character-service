@@ -51,6 +51,24 @@ public interface RulesEngine {
 
     int calculateExhaustionRecovery(int currentExhaustion);
 
+    record CasterProgression(SpellcastingType spellcastingType, int classLevel) {}
+
+    record PactSlotProgression(int slotCount, int slotLevel) {}
+
+    Map<Integer, Integer> calculateStandardSpellSlots(List<CasterProgression> casters);
+
+    PactSlotProgression calculatePactMagicSlots(int warlockLevel);
+
+    int calculateSpellSaveDc(int proficiencyBonus, int abilityModifier);
+
+    int calculateSpellAttackBonus(int proficiencyBonus, int abilityModifier);
+
+    int calculateMaxPreparedSpells(String classSlug, int classLevel, int abilityModifier);
+
+    int calculateCantripDiceCount(int baseDiceCount, int totalCharacterLevel);
+
+    int calculateUpcastDiceCount(int baseDiceCount, int baseSpellLevel, int castLevel, int upcastDicePerLevel);
+
     static RulesEngine forRuleset(Ruleset ruleset) {
         if (ruleset == Ruleset.SRD_2024) {
             return new Srd2024RulesEngine();

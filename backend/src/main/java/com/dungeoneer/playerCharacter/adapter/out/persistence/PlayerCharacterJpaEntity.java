@@ -95,6 +95,17 @@ public class PlayerCharacterJpaEntity {
     @Column(name = "campaign_id")
     private UUID campaignId;
 
+    @Column(name = "concentrating_spell_id")
+    private UUID concentratingSpellId;
+
+    public UUID getConcentratingSpellId() {
+        return concentratingSpellId;
+    }
+
+    public void setConcentratingSpellId(UUID concentratingSpellId) {
+        this.concentratingSpellId = concentratingSpellId;
+    }
+
     @OneToOne(mappedBy = "character", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private AbilityScoresJpaEntity abilityScores;
 

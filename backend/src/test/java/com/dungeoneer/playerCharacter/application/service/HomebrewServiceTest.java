@@ -15,6 +15,12 @@ import com.dungeoneer.playerCharacter.application.dto.HomebrewProgressionFeatReq
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
 import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellMechanicsRequest;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
+import java.util.Map;
 import com.dungeoneer.playerCharacter.application.dto.SubclassDto;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
@@ -308,9 +314,20 @@ class HomebrewServiceTest {
     }
 
     @Test
-    @DisplayName("createSpell should persist structured mechanicalProperties")
+    @DisplayName("createSpell should persist structured mechanicalProperties and statusEffects")
     void shouldCreateSpellWithMechanicalProperties() {
-        String spellMechanicsJson = "{\"damageRolls\":[{\"diceFormula\":\"8d6\",\"damageType\":\"FIRE\",\"conditional\":false}],\"components\":{\"v\":true,\"s\":true,\"m\":true,\"materialText\":\"enxofre\"}}";
+        UUID statusEffectId = UUID.randomUUID();
+        SpellMechanicsRequest mechanicsRequest = new SpellMechanicsRequest(
+                SpellMechanics.AttackType.NONE,
+                "DEX",
+                SpellMechanics.SaveEffect.HALF,
+                List.of(new SpellMechanicsRequest.DamageRollRequest(8, "D6", "FIRE", false, null, false, 1)),
+                List.of(),
+                "O dano aumenta em 1d6."
+        );
+        List<SpellStatusEffectRequest> statusEffects = List.of(
+                new SpellStatusEffectRequest(statusEffectId, "ON_FAILED_SAVE", "DEX", 10, true)
+        );
         CreateHomebrewSpellRequest request = new CreateHomebrewSpellRequest(
                 "Bola de Fogo",
                 "Fireball",
@@ -321,15 +338,51 @@ class HomebrewServiceTest {
                 "V, S, M",
                 "Instantânea",
                 "Uma explosão brilhante.",
-                spellMechanicsJson
+                mechanicsRequest,
+                statusEffects
         );
 
+        when(repository.findStatusEffectsByIds(List.of(statusEffectId))).thenReturn(Map.of(
+                statusEffectId,
+                new StatusEffectDto(statusEffectId, "SRD_2024", "prone", "Prone", "Caído", "Caído", false, false, false, false, false, Map.of(), "SRD", null)
+        ));
         when(repository.saveSpell(any(Spell.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.replaceSpellStatusEffects(any(UUID.class), any())).thenReturn(List.of(
+                new SpellStatusEffectDto(UUID.randomUUID(), statusEffectId, "prone", "Caído", "Prone", "Caído", "ON_FAILED_SAVE", "DEX", 10, true)
+        ));
 
         SpellDto result = homebrewService.createSpell(ownerId, request);
 
         assertThat(result).isNotNull();
-        assertThat(result.mechanicalProperties()).isEqualTo(spellMechanicsJson);
+        assertThat(result.mechanicalProperties().damageRolls()).hasSize(1);
+        assertThat(result.mechanicalProperties().damageRolls().get(0).diceType()).isEqualTo("D6");
+        assertThat(result.statusEffects()).hasSize(1);
+        assertThat(result.statusEffects().get(0).slug()).isEqualTo("prone");
+    }
+
+    @Test
+    @DisplayName("createSpell should reject nonexistent statusEffectId")
+    void shouldRejectNonexistentStatusEffectOnSpellCreation() {
+        UUID missingId = UUID.randomUUID();
+        CreateHomebrewSpellRequest request = new CreateHomebrewSpellRequest(
+                "Raio Sombrio",
+                "Shadow Ray",
+                1,
+                "Evocação",
+                "1 ação",
+                "18 metros",
+                "V, S",
+                "Instantânea",
+                "Um raio sombrio.",
+                null,
+                List.of(new SpellStatusEffectRequest(missingId, "ON_HIT", null, 1, false))
+        );
+
+        when(repository.findStatusEffectsByIds(List.of(missingId))).thenReturn(Map.of());
+
+        assertThatThrownBy(() -> homebrewService.createSpell(ownerId, request))
+                .isInstanceOf(CharacterValidationException.class)
+                .hasMessageContaining("Status effect not found");
     }
 
     @Test

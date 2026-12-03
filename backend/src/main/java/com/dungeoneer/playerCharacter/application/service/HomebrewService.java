@@ -11,6 +11,14 @@ import com.dungeoneer.playerCharacter.application.dto.FeatDto;
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
 import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import com.dungeoneer.playerCharacter.application.dto.SubclassDto;
 import com.dungeoneer.playerCharacter.application.port.in.CreateHomebrewUseCase;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
@@ -65,6 +73,11 @@ public class HomebrewService implements CreateHomebrewUseCase {
         String slug = toSlug(request.name());
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : slug;
 
+        SpellMechanics mechanics = request.mechanicalProperties() != null
+                ? request.mechanicalProperties().toDomain()
+                : SpellMechanics.empty();
+        List<SpellStatusEffectRequest> validatedEffects = validateAndDeduplicateStatusEffects(ownerId, request.statusEffects());
+
         Spell spell = new Spell(
                 id,
                 Ruleset.HOMEBREW,
@@ -80,11 +93,14 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 ownerId,
-                request.mechanicalProperties()
+                mechanics
         );
 
         Spell saved = repository.saveSpell(spell);
-        return SpellDto.fromDomain(saved);
+        List<SpellStatusEffectDto> savedEffects = validatedEffects.isEmpty()
+                ? List.of()
+                : repository.replaceSpellStatusEffects(saved.getId(), validatedEffects);
+        return SpellDto.fromDomain(saved, savedEffects);
     }
 
     @Override
@@ -425,6 +441,11 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
 
+        SpellMechanics mechanics = request.mechanicalProperties() != null
+                ? request.mechanicalProperties().toDomain()
+                : SpellMechanics.empty();
+        List<SpellStatusEffectRequest> validatedEffects = validateAndDeduplicateStatusEffects(ownerId, request.statusEffects());
+
         Spell updated = new Spell(
                 existing.getId(),
                 Ruleset.HOMEBREW,
@@ -440,11 +461,42 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 existing.getOwnerId() != null ? existing.getOwnerId() : ownerId,
-                request.mechanicalProperties()
+                mechanics
         );
 
         Spell saved = repository.saveSpell(updated);
-        return SpellDto.fromDomain(saved);
+        List<SpellStatusEffectDto> savedEffects = repository.replaceSpellStatusEffects(saved.getId(), validatedEffects);
+        return SpellDto.fromDomain(saved, savedEffects);
+    }
+
+    private List<SpellStatusEffectRequest> validateAndDeduplicateStatusEffects(
+            UUID ownerId,
+            List<SpellStatusEffectRequest> requests
+    ) {
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, SpellStatusEffectRequest> deduplicated = new LinkedHashMap<>();
+        for (SpellStatusEffectRequest req : requests) {
+            if (req != null && req.statusEffectId() != null) {
+                deduplicated.put(req.statusEffectId(), req);
+            }
+        }
+        if (deduplicated.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = new ArrayList<>(deduplicated.keySet());
+        Map<UUID, StatusEffectDto> existingEffects = repository.findStatusEffectsByIds(ids);
+        for (UUID id : ids) {
+            StatusEffectDto effect = existingEffects.get(id);
+            if (effect == null) {
+                throw new CharacterValidationException("Status effect not found: " + id);
+            }
+            if (effect.ownerId() != null && !effect.ownerId().equals(ownerId)) {
+                throw new UnauthorizedActionException("Cannot attach another user's homebrew status effect: " + id);
+            }
+        }
+        return new ArrayList<>(deduplicated.values());
     }
 
     @Override

@@ -1,5 +1,8 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.Background;
@@ -12,9 +15,12 @@ import com.dungeoneer.playerCharacter.domain.model.Subclass;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
@@ -30,6 +36,8 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     private final SpringDataArchetypeFeatRepository archetypeFeatRepository;
     private final SpringDataSubclassFeatRepository subclassFeatRepository;
     private final SpringDataLineageFeatRepository lineageFeatRepository;
+    private final SpringDataSpellStatusEffectRepository spellStatusEffectRepository;
+    private final SpringDataStatusEffectRepository statusEffectRepository;
 
     public ReferenceDataPersistenceAdapter(
             SpringDataArchetypeRepository archetypeRepository,
@@ -41,7 +49,9 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
             SpringDataSubclassRepository subclassRepository,
             SpringDataArchetypeFeatRepository archetypeFeatRepository,
             SpringDataSubclassFeatRepository subclassFeatRepository,
-            SpringDataLineageFeatRepository lineageFeatRepository
+            SpringDataLineageFeatRepository lineageFeatRepository,
+            SpringDataSpellStatusEffectRepository spellStatusEffectRepository,
+            SpringDataStatusEffectRepository statusEffectRepository
     ) {
         this.archetypeRepository = archetypeRepository;
         this.lineageRepository = lineageRepository;
@@ -53,6 +63,8 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         this.archetypeFeatRepository = archetypeFeatRepository;
         this.subclassFeatRepository = subclassFeatRepository;
         this.lineageFeatRepository = lineageFeatRepository;
+        this.spellStatusEffectRepository = spellStatusEffectRepository;
+        this.statusEffectRepository = statusEffectRepository;
     }
 
     @Override
@@ -206,26 +218,89 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         entity.setDescription(spell.getDescription());
         entity.setSource(spell.getSource());
         entity.setOwnerId(spell.getOwnerId());
-        entity.setMechanicalProperties(spell.getMechanicalProperties());
+        entity.setMechanicalProperties(SpellJpaEntity.serializeMechanics(spell.getMechanics()));
 
         SpellJpaEntity saved = spellRepository.save(entity);
-        return new Spell(
-                saved.getId(),
-                saved.getRuleset(),
-                saved.getSlug(),
-                saved.getNameEn(),
-                saved.getName(),
-                saved.getLevel(),
-                saved.getSchool(),
-                saved.getCastingTime(),
-                saved.getRangeArea(),
-                saved.getComponents(),
-                saved.getDuration(),
-                saved.getDescription(),
-                saved.getSource(),
-                saved.getOwnerId(),
-                saved.getMechanicalProperties()
-        );
+        return saved.toDomain();
+    }
+
+    @Override
+    public Map<UUID, StatusEffectDto> findStatusEffectsByIds(List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return statusEffectRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(
+                        StatusEffectJpaEntity::getId,
+                        e -> new StatusEffectDto(
+                                e.getId(), e.getRuleset(), e.getSlug(), e.getNameEn(), e.getName(), e.getDescription(),
+                                e.isSkipsTurn(), e.isBlocksActions(), e.isBlocksReactions(), e.isBlocksMovement(),
+                                e.isBreaksConcentration(), e.getModifiers(), e.getSource(), e.getOwnerId()
+                        )
+                ));
+    }
+
+    @Override
+    public Map<UUID, List<SpellStatusEffectDto>> findSpellStatusEffectsBySpellIds(List<UUID> spellIds) {
+        if (spellIds == null || spellIds.isEmpty()) {
+            return Map.of();
+        }
+        List<SpellStatusEffectJpaEntity> links = spellStatusEffectRepository.findBySpellIdIn(spellIds);
+        if (links.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> statusEffectIds = links.stream()
+                .map(SpellStatusEffectJpaEntity::getStatusEffectId)
+                .distinct()
+                .toList();
+        Map<UUID, StatusEffectJpaEntity> effectsById = statusEffectRepository.findAllById(statusEffectIds).stream()
+                .collect(Collectors.toMap(StatusEffectJpaEntity::getId, Function.identity()));
+
+        Map<UUID, List<SpellStatusEffectDto>> result = new HashMap<>();
+        for (SpellStatusEffectJpaEntity link : links) {
+            StatusEffectJpaEntity se = effectsById.get(link.getStatusEffectId());
+            if (se == null) {
+                continue;
+            }
+            SpellStatusEffectDto dto = new SpellStatusEffectDto(
+                    link.getId(),
+                    se.getId(),
+                    se.getSlug(),
+                    se.getName(),
+                    se.getNameEn(),
+                    se.getDescription(),
+                    link.getTriggerType(),
+                    link.getSaveAbility(),
+                    link.getDurationRounds(),
+                    link.isRepeatSaveEndOfTurn(),
+                    link.getTargetType() != null ? link.getTargetType() : "TARGET"
+            );
+            result.computeIfAbsent(link.getSpellId(), k -> new ArrayList<>()).add(dto);
+        }
+        return result;
+    }
+
+    @Override
+    public List<SpellStatusEffectDto> replaceSpellStatusEffects(UUID spellId, List<SpellStatusEffectRequest> requests) {
+        spellStatusEffectRepository.deleteBySpellId(spellId);
+        spellStatusEffectRepository.flush();
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+        List<SpellStatusEffectJpaEntity> toSave = new ArrayList<>();
+        for (SpellStatusEffectRequest req : requests) {
+            SpellStatusEffectJpaEntity entity = new SpellStatusEffectJpaEntity();
+            entity.setSpellId(spellId);
+            entity.setStatusEffectId(req.statusEffectId());
+            entity.setTriggerType(req.resolvedTriggerType());
+            entity.setSaveAbility(req.resolvedSaveAbility());
+            entity.setDurationRounds(req.durationRounds());
+            entity.setRepeatSaveEndOfTurn(req.resolvedRepeatSaveEndOfTurn());
+            entity.setTargetType(req.resolvedTargetType());
+            toSave.add(entity);
+        }
+        spellStatusEffectRepository.saveAll(toSave);
+        return findSpellStatusEffectsBySpellIds(List.of(spellId)).getOrDefault(spellId, List.of());
     }
 
     @Override

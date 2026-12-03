@@ -177,4 +177,59 @@ public class Srd2024RulesEngine implements RulesEngine {
     public int calculateExhaustionRecovery(int currentExhaustion) {
         return baseEngine.calculateExhaustionRecovery(currentExhaustion);
     }
+
+    @Override
+    public Map<Integer, Integer> calculateStandardSpellSlots(List<CasterProgression> casters) {
+        if (casters == null || casters.isEmpty()) {
+            return Map.of();
+        }
+        int effectiveLevel = 0;
+        for (CasterProgression c : casters) {
+            if (c.classLevel() <= 0 || c.spellcastingType() == null) continue;
+            switch (c.spellcastingType()) {
+                case FULL -> effectiveLevel += c.classLevel();
+                case HALF -> effectiveLevel += (casters.size() == 1)
+                        ? (c.classLevel() + 1) / 2
+                        : c.classLevel() / 2;
+                case THIRD -> effectiveLevel += c.classLevel() / 3;
+                case PACT, NONE -> { /* Pact Magic is tracked separately */ }
+            }
+        }
+        return Srd2014RulesEngine.slotsForEffectiveLevel(effectiveLevel);
+    }
+
+    @Override
+    public PactSlotProgression calculatePactMagicSlots(int warlockLevel) {
+        return baseEngine.calculatePactMagicSlots(warlockLevel);
+    }
+
+    @Override
+    public int calculateSpellSaveDc(int proficiencyBonus, int abilityModifier) {
+        return baseEngine.calculateSpellSaveDc(proficiencyBonus, abilityModifier);
+    }
+
+    @Override
+    public int calculateSpellAttackBonus(int proficiencyBonus, int abilityModifier) {
+        return baseEngine.calculateSpellAttackBonus(proficiencyBonus, abilityModifier);
+    }
+
+    @Override
+    public int calculateMaxPreparedSpells(String classSlug, int classLevel, int abilityModifier) {
+        if (classLevel <= 0) return 0;
+        String slug = classSlug == null ? "" : classSlug.trim().toLowerCase();
+        if ("paladin".equals(slug) || "ranger".equals(slug)) {
+            return Math.max(1, ((classLevel + 1) / 2) + abilityModifier);
+        }
+        return Math.max(1, classLevel + abilityModifier);
+    }
+
+    @Override
+    public int calculateCantripDiceCount(int baseDiceCount, int totalCharacterLevel) {
+        return baseEngine.calculateCantripDiceCount(baseDiceCount, totalCharacterLevel);
+    }
+
+    @Override
+    public int calculateUpcastDiceCount(int baseDiceCount, int baseSpellLevel, int castLevel, int upcastDicePerLevel) {
+        return baseEngine.calculateUpcastDiceCount(baseDiceCount, baseSpellLevel, castLevel, upcastDicePerLevel);
+    }
 }
