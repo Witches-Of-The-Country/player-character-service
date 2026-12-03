@@ -279,8 +279,11 @@ public class CharacterSheetHydrator {
             Item item = itemMap.get(charItem.getItemId());
             CharacterItemDto itemDto = CharacterItemDto.fromDomain(charItem, item);
             inventory.add(itemDto);
-            if (!charItem.isEquipped()) {
-                carriedWeightKg += itemDto.weightKg() * Math.max(0, charItem.getQuantity());
+            if (charItem.getQuantity() > 0) {
+                int unequippedQty = charItem.isEquipped()
+                        ? Math.max(0, charItem.getQuantity() - 1)
+                        : charItem.getQuantity();
+                carriedWeightKg += itemDto.weightKg() * unequippedQty;
             }
 
             if (item != null && charItem.isEquipped()) {

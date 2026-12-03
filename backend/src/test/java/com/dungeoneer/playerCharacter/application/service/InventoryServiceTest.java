@@ -351,4 +351,40 @@ class InventoryServiceTest {
         verify(characterRepository).saveCharacterItem(argThat(ci -> ci.getId().equals(charBeltId) && !ci.isEquipped()));
         verify(characterRepository).saveCharacterItem(argThat(ci -> ci.getId().equals(charCharmId) && ci.isEquipped() && ci.getEquippedSlot() == EquipmentSlot.TRINKET));
     }
+
+    @Test
+    @DisplayName("Should split 1 equipped unit from stack when equipping an item with quantity > 1")
+    void shouldSplitOneEquippedUnitWhenEquippingFromStack() {
+        UUID daggerId = UUID.randomUUID();
+        Item dagger = new Item(
+                daggerId, Ruleset.SRD_2024, "dagger", "Dagger", "Adaga",
+                "WEAPON", "Arma Simples", "Common", false, "2 po", "0,5 kg", "Light, Finesse", "SRD", null,
+                new WeaponMechanics(List.of(new DamageRoll("1d4", DamageType.PIERCING)), null, 0, List.of(WeaponProperty.LIGHT, WeaponProperty.FINESSE))
+        );
+
+        UUID charDaggerStackId = UUID.randomUUID();
+        CharacterItem daggerStack = new CharacterItem(charDaggerStackId, characterId, daggerId, 2, false, false, null);
+
+        when(characterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(character));
+        when(characterRepository.findCharacterItemByIdAndCharacterId(charDaggerStackId, characterId)).thenReturn(Optional.of(daggerStack));
+        when(referenceDataRepository.findItemById(daggerId)).thenReturn(Optional.of(dagger));
+        when(characterRepository.findItemsByCharacterId(characterId)).thenReturn(List.of(daggerStack));
+        when(sheetHydrator.hydrate(any(PlayerCharacter.class))).thenReturn(mock(CharacterSheetResult.class));
+
+        inventoryService.updateItem(
+                characterId,
+                userId,
+                charDaggerStackId,
+                new UpdateCharacterItemCommand(true, EquipmentSlot.RIGHT_HAND, false, null)
+        );
+
+        // Remaining stack stays unequipped with quantity = 1
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                ci.getId().equals(charDaggerStackId) && !ci.isEquipped() && ci.getQuantity() == 1 && ci.getEquippedSlot() == null
+        ));
+        // New equipped single unit created in RIGHT_HAND with quantity = 1
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                !ci.getId().equals(charDaggerStackId) && ci.isEquipped() && ci.getQuantity() == 1 && ci.getEquippedSlot() == EquipmentSlot.RIGHT_HAND
+        ));
+    }
 }

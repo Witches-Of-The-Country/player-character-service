@@ -408,4 +408,39 @@ class CharacterSheetHydratorTest {
         assertThat(result.encumbranceStatus()).isEqualTo("HEAVILY_ENCUMBERED");
         assertThat(result.effectiveSpeed()).isEqualTo(0);
     }
+
+    @Test
+    @DisplayName("TR-05b: When quantity > 1 and equipped is true, only 1 equipped unit is exempt from carriedWeightKg")
+    void hydratorExemptsOnlyOneUnitWhenEquippedStackHasMultipleItems() {
+        UUID characterId = UUID.randomUUID();
+        UUID armorId = UUID.randomUUID();
+
+        Item plateArmor = new Item(
+                armorId, Ruleset.SRD_2014, "plate", "Plate Armor", "Armadura de Placas",
+                "ARMOR", "Armadura Pesada", "COMMON", false, "1500 po", "20 kg", "", "SRD", null,
+                new ArmorMechanics(ArmorCategory.HEAVY, 18, 0, 0, false)
+        );
+
+        // 3x Plate Armor (20 kg each), 1 equipped -> 2 unequipped count = 40.0 kg
+        List<CharacterItem> items = List.of(
+                new CharacterItem(UUID.randomUUID(), characterId, armorId, 3, true, false)
+        );
+
+        PlayerCharacter character = new PlayerCharacter(
+                characterId, "Fighter", 1, 12, 12, 0, 10, 0, 30, 2,
+                Ruleset.SRD_2014, AbilityScoreMethod.STANDARD_ARRAY,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new AbilityScores(10, 10, 10, 10, 10, 10), "", HpCalculationMethod.MAX, false,
+                List.of(), List.of(), 0, null, items, List.of(),
+                CurrencyPouch.empty(), null, Instant.now(), Instant.now()
+        );
+
+        CharacterSheetResult result = CharacterSheetHydrator.toSheetResult(
+                character, null, null, null, Map.of(armorId, plateArmor), Collections.emptyMap()
+        );
+
+        assertThat(result.carriedWeightKg()).isEqualTo(40.0);
+        assertThat(result.encumbranceStatus()).isEqualTo("ENCUMBERED");
+        assertThat(result.effectiveSpeed()).isEqualTo(20);
+    }
 }

@@ -56,7 +56,7 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         // Check if item already exists in character's inventory
         List<CharacterItem> existingItems = characterRepository.findItemsByCharacterId(characterId);
         Optional<CharacterItem> existing = existingItems.stream()
-                .filter(ci -> ci.getItemId().equals(command.itemId()))
+                .filter(ci -> ci.getItemId().equals(command.itemId()) && !ci.isEquipped())
                 .findFirst();
 
         if (existing.isPresent()) {
@@ -186,7 +186,24 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
                 .withEquipped(newEquipped, newEquipped ? targetSlot : null)
                 .withAttuned(newAttuned);
 
-        characterRepository.saveCharacterItem(updated);
+        if (!characterItem.isEquipped() && newEquipped && newQuantity > 1) {
+            characterRepository.saveCharacterItem(
+                    characterItem.withQuantity(newQuantity - 1).withEquipped(false, null)
+            );
+            characterRepository.saveCharacterItem(new CharacterItem(
+                    UUID.randomUUID(),
+                    characterId,
+                    characterItem.getItemId(),
+                    1,
+                    true,
+                    newAttuned,
+                    targetSlot
+            ));
+        } else {
+            characterRepository.saveCharacterItem(
+                    characterItem.withQuantity(newQuantity).withEquipped(newEquipped, newEquipped ? targetSlot : null).withAttuned(newAttuned)
+            );
+        }
 
         PlayerCharacter fresh = getCharacter(characterId, userId);
         return sheetHydrator.hydrate(fresh);
