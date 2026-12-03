@@ -136,7 +136,13 @@ public final class PlayerCharacterWebMapper {
                 result.createdAt(),
                 result.updatedAt(),
                 result.spellSlots(),
-                result.combatState()
+                result.combatState(),
+                result.carriedWeightKg(),
+                result.carryingCapacityKg(),
+                result.encumberedThresholdKg(),
+                result.heavilyEncumberedThresholdKg(),
+                result.encumbranceStatus(),
+                result.effectiveSpeed()
         );
     }
 

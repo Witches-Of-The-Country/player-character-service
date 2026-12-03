@@ -240,4 +240,25 @@ public class Srd2024RulesEngine implements RulesEngine {
     public int calculateUpcastDiceCount(int baseDiceCount, int baseSpellLevel, int castLevel, int upcastDicePerLevel) {
         return baseEngine.calculateUpcastDiceCount(baseDiceCount, baseSpellLevel, castLevel, upcastDicePerLevel);
     }
+
+    @Override
+    public EncumbranceProfile calculateEncumbrance(int effectiveStrength, String creatureSize, double carriedWeightKg) {
+        int str = Math.max(1, Math.min(30, effectiveStrength));
+        double mult = RulesEngine.sizeMultiplierFor(creatureSize);
+        double weight = ItemWeightParser.roundKg(carriedWeightKg);
+        double carryingCapacity = ItemWeightParser.roundKg(7.5 * str * mult);
+
+        EncumbranceStatus status = weight > carryingCapacity
+                ? EncumbranceStatus.OVER_CAPACITY
+                : EncumbranceStatus.NORMAL;
+
+        return new EncumbranceProfile(
+                weight,
+                carryingCapacity,
+                null,
+                null,
+                status,
+                0
+        );
+    }
 }

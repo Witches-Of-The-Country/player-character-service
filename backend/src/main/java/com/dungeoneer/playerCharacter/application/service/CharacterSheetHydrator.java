@@ -21,6 +21,8 @@ import com.dungeoneer.playerCharacter.domain.model.CharacterFeat;
 import com.dungeoneer.playerCharacter.domain.model.CharacterItem;
 import com.dungeoneer.playerCharacter.domain.model.DamageRoll;
 import com.dungeoneer.playerCharacter.domain.model.DamageType;
+import com.dungeoneer.playerCharacter.domain.model.EncumbranceProfile;
+import com.dungeoneer.playerCharacter.domain.model.EncumbranceStatus;
 import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
 import com.dungeoneer.playerCharacter.domain.model.FeatChargeCalculator;
@@ -185,7 +187,13 @@ public class CharacterSheetHydrator {
                 baseResult.createdAt(),
                 baseResult.updatedAt(),
                 spellSlots,
-                combatState
+                combatState,
+                baseResult.carriedWeightKg(),
+                baseResult.carryingCapacityKg(),
+                baseResult.encumberedThresholdKg(),
+                baseResult.heavilyEncumberedThresholdKg(),
+                baseResult.encumbranceStatus(),
+                baseResult.effectiveSpeed()
         );
     }
 
@@ -265,10 +273,15 @@ public class CharacterSheetHydrator {
         int chaOverride = 0;
 
         List<WeaponItemEntry> equippedWeapons = new ArrayList<>();
+        double carriedWeightKg = 0.0;
 
         for (CharacterItem charItem : character.getItems()) {
             Item item = itemMap.get(charItem.getItemId());
-            inventory.add(CharacterItemDto.fromDomain(charItem, item));
+            CharacterItemDto itemDto = CharacterItemDto.fromDomain(charItem, item);
+            inventory.add(itemDto);
+            if (!charItem.isEquipped()) {
+                carriedWeightKg += itemDto.weightKg() * Math.max(0, charItem.getQuantity());
+            }
 
             if (item != null && charItem.isEquipped()) {
                 if (item.getMechanicalProperties() instanceof ArmorMechanics arm) {
@@ -462,7 +475,7 @@ public class CharacterSheetHydrator {
             }
         }
 
-        RulesEngine engine = character.getRuleset() == Ruleset.SRD_2024 ? new Srd2024RulesEngine() : new Srd2014RulesEngine();
+        RulesEngine engine = RulesEngine.forRuleset(character.getRuleset());
         int calculatedAc = engine.calculateArmorClass(
                 effectiveScores.getDexterityModifier(),
                 equippedArmor,
@@ -473,6 +486,14 @@ public class CharacterSheetHydrator {
                 hasMonkUnarmored,
                 effectiveScores.getWisdomModifier()
         );
+
+        int effectiveStr = effectiveScores != null ? effectiveScores.getStrength() : 10;
+        String creatureSize = lineage != null && lineage.getSize() != null ? lineage.getSize() : "MEDIUM";
+        EncumbranceProfile encumbrance = engine.calculateEncumbrance(effectiveStr, creatureSize, carriedWeightKg);
+        int baseSpeed = character.getSpeed();
+        int effectiveSpeed = encumbrance.status() == EncumbranceStatus.OVER_CAPACITY
+                ? Math.min(baseSpeed, 5)
+                : Math.max(0, baseSpeed - encumbrance.speedPenaltyFeet());
 
         return new CharacterSheetResult(
                 character.getId(),
@@ -509,7 +530,15 @@ public class CharacterSheetHydrator {
                 character.getExhaustion(),
                 character.isAllowAbilityReroll(),
                 character.getCreatedAt(),
-                character.getUpdatedAt()
+                character.getUpdatedAt(),
+                Collections.emptyList(),
+                null,
+                encumbrance.carriedWeightKg(),
+                encumbrance.carryingCapacityKg(),
+                encumbrance.encumberedThresholdKg(),
+                encumbrance.heavilyEncumberedThresholdKg(),
+                encumbrance.status().name(),
+                effectiveSpeed
         );
     }
 

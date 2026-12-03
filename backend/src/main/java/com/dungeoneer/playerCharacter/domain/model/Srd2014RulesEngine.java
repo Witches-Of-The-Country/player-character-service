@@ -334,6 +334,42 @@ public class Srd2014RulesEngine implements RulesEngine {
         return Math.max(0, currentExhaustion - 1);
     }
 
+    @Override
+    public EncumbranceProfile calculateEncumbrance(int effectiveStrength, String creatureSize, double carriedWeightKg) {
+        int str = Math.max(1, Math.min(30, effectiveStrength));
+        double mult = RulesEngine.sizeMultiplierFor(creatureSize);
+        double weight = ItemWeightParser.roundKg(carriedWeightKg);
+
+        double encumberedThreshold = ItemWeightParser.roundKg(2.5 * str * mult);
+        double heavilyEncumberedThreshold = ItemWeightParser.roundKg(5.0 * str * mult);
+        double carryingCapacity = ItemWeightParser.roundKg(7.5 * str * mult);
+
+        EncumbranceStatus status;
+        int speedPenaltyFeet;
+        if (weight > carryingCapacity) {
+            status = EncumbranceStatus.OVER_CAPACITY;
+            speedPenaltyFeet = 0; // Effective speed capped at 5 ft by hydrator
+        } else if (weight > heavilyEncumberedThreshold) {
+            status = EncumbranceStatus.HEAVILY_ENCUMBERED;
+            speedPenaltyFeet = 20;
+        } else if (weight > encumberedThreshold) {
+            status = EncumbranceStatus.ENCUMBERED;
+            speedPenaltyFeet = 10;
+        } else {
+            status = EncumbranceStatus.NORMAL;
+            speedPenaltyFeet = 0;
+        }
+
+        return new EncumbranceProfile(
+                weight,
+                carryingCapacity,
+                encumberedThreshold,
+                heavilyEncumberedThreshold,
+                status,
+                speedPenaltyFeet
+        );
+    }
+
     public static String normalizeAbility(String name) {
         if (name == null) return "";
         String s = name.trim().toUpperCase();

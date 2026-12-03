@@ -69,6 +69,21 @@ public interface RulesEngine {
 
     int calculateUpcastDiceCount(int baseDiceCount, int baseSpellLevel, int castLevel, int upcastDicePerLevel);
 
+    EncumbranceProfile calculateEncumbrance(int effectiveStrength, String creatureSize, double carriedWeightKg);
+
+    static double sizeMultiplierFor(String creatureSize) {
+        if (creatureSize == null || creatureSize.isBlank()) {
+            return 1.0;
+        }
+        return switch (creatureSize.trim().toUpperCase()) {
+            case "TINY", "MIUDO", "MIÚDO" -> 0.5;
+            case "LARGE", "GRANDE" -> 2.0;
+            case "HUGE", "ENORME" -> 4.0;
+            case "GARGANTUAN", "IMENSO" -> 8.0;
+            default -> 1.0;
+        };
+    }
+
     static RulesEngine forRuleset(Ruleset ruleset) {
         if (ruleset == Ruleset.SRD_2024) {
             return new Srd2024RulesEngine();

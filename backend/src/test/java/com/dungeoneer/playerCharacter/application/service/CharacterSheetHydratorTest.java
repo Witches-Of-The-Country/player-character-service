@@ -335,4 +335,77 @@ class CharacterSheetHydratorTest {
         assertThat(action.maxCharges()).isEqualTo(2);
         assertThat(action.currentCharges()).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("TR-05: Hydrator excludes equipped items and coins from carriedWeightKg and applies ruleset speed penalty")
+    void hydratorExcludesEquippedItemsAndAppliesRulesetEncumbrance() {
+        UUID characterId = UUID.randomUUID();
+        UUID armorId = UUID.randomUUID();
+        UUID packId = UUID.randomUUID();
+
+        // Equipped armor (20 kg) must NOT count; unequipped item (30 kg) DOES count
+        Item heavyArmor = new Item(
+                armorId, Ruleset.SRD_2014, "plate", "Plate Armor", "Armadura de Placas",
+                "ARMOR", "Armadura Pesada", "COMMON", false, "1500 po", "20 kg", "", "SRD", null,
+                new ArmorMechanics(ArmorCategory.HEAVY, 18, 0, 0, false)
+        );
+        Item heavyPack = new Item(
+                packId, Ruleset.SRD_2014, "pack", "Heavy Pack", "Mochila Pesada",
+                "GEAR", "Equipamento", "COMMON", false, "10 po", "15 kg", "", "SRD", null,
+                new EmptyItemMechanics()
+        );
+
+        List<CharacterItem> items = List.of(
+                new CharacterItem(UUID.randomUUID(), characterId, armorId, 1, true, false),
+                new CharacterItem(UUID.randomUUID(), characterId, packId, 2, false, false) // 2 x 15 kg = 30 kg
+        );
+
+        PlayerCharacter character = new PlayerCharacter(
+                characterId, "Fighter", 1, 12, 12, 0, 10, 0, 30, 2,
+                Ruleset.SRD_2014, AbilityScoreMethod.STANDARD_ARRAY,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new AbilityScores(10, 10, 10, 10, 10, 10), "", HpCalculationMethod.MAX, false,
+                List.of(), List.of(), 0, null, items, List.of(),
+                new CurrencyPouch(500, 500, 0, 500, 0), null, Instant.now(), Instant.now()
+        );
+
+        CharacterSheetResult result2014 = CharacterSheetHydrator.toSheetResult(
+                character, null, null, null, Map.of(armorId, heavyArmor, packId, heavyPack), Collections.emptyMap()
+        );
+
+        assertThat(result2014.carriedWeightKg()).isEqualTo(30.0);
+        assertThat(result2014.carryingCapacityKg()).isEqualTo(75.0);
+        assertThat(result2014.encumbranceStatus()).isEqualTo("ENCUMBERED");
+        assertThat(result2014.speed()).isEqualTo(30);
+        assertThat(result2014.effectiveSpeed()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("TE-04: effectiveSpeed clamps at 0 when heavily encumbered with low base speed")
+    void effectiveSpeedClampsAtZero() {
+        UUID characterId = UUID.randomUUID();
+        UUID packId = UUID.randomUUID();
+
+        Item boulder = new Item(
+                packId, Ruleset.SRD_2014, "boulder", "Boulder", "Pedra",
+                "GEAR", "Equipamento", "COMMON", false, "0 po", "55 kg", "", "SRD", null,
+                new EmptyItemMechanics()
+        );
+        PlayerCharacter character = new PlayerCharacter(
+                characterId, "Slow", 1, 10, 10, 0, 10, 0, 10, 2,
+                Ruleset.SRD_2014, AbilityScoreMethod.STANDARD_ARRAY,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new AbilityScores(10, 10, 10, 10, 10, 10), "", HpCalculationMethod.MAX, false,
+                List.of(), List.of(), 0, null,
+                List.of(new CharacterItem(UUID.randomUUID(), characterId, packId, 1, false, false)),
+                List.of(), CurrencyPouch.empty(), null, Instant.now(), Instant.now()
+        );
+
+        CharacterSheetResult result = CharacterSheetHydrator.toSheetResult(
+                character, null, null, null, Map.of(packId, boulder), Collections.emptyMap()
+        );
+
+        assertThat(result.encumbranceStatus()).isEqualTo("HEAVILY_ENCUMBERED");
+        assertThat(result.effectiveSpeed()).isEqualTo(0);
+    }
 }
