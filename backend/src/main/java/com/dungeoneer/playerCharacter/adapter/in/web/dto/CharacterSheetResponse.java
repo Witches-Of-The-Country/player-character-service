@@ -3,6 +3,8 @@ package com.dungeoneer.playerCharacter.adapter.in.web.dto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterActionDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterFeatDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterItemDto;
+import com.dungeoneer.playerCharacter.application.dto.CharacterSpellSlotDto;
+import com.dungeoneer.playerCharacter.application.dto.CombatStateDto;
 import com.dungeoneer.playerCharacter.domain.model.AbilityScoreMethod;
 import com.dungeoneer.playerCharacter.domain.model.AbilityScores;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
@@ -53,8 +55,56 @@ public record CharacterSheetResponse(
         int exhaustion,
         boolean allowAbilityReroll,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        List<CharacterSpellSlotDto> spellSlots,
+        CombatStateDto combatState
 ) {
+    public CharacterSheetResponse(
+            UUID id,
+            UUID userId,
+            String name,
+            int level,
+            int hitPointsCurrent,
+            int hitPointsMax,
+            int hitPointsTemp,
+            int armorClass,
+            int initiativeBonus,
+            int speed,
+            int proficiencyBonus,
+            Ruleset ruleset,
+            AbilityScoreMethod abilityScoreMethod,
+            HpCalculationMethod hpCalculationMethod,
+            boolean hasPendingLevelChoices,
+            String notes,
+            AbilityScores abilityScores,
+            Lineage lineage,
+            Background background,
+            Archetype archetype,
+            List<ClassProgression> classProgressions,
+            Map<String, Integer> savingThrows,
+            Map<String, Integer> skills,
+            int experiencePoints,
+            UUID campaignId,
+            List<CharacterItemDto> inventory,
+            List<CharacterFeatDto> feats,
+            List<CharacterActionDto> actions,
+            com.dungeoneer.playerCharacter.application.dto.CurrencyPouchDto currency,
+            String avatarUrl,
+            List<com.dungeoneer.playerCharacter.application.dto.CharacterClassSummaryDto> classes,
+            int exhaustion,
+            boolean allowAbilityReroll,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this(
+                id, userId, name, level, hitPointsCurrent, hitPointsMax, hitPointsTemp, armorClass,
+                initiativeBonus, speed, proficiencyBonus, ruleset, abilityScoreMethod, hpCalculationMethod,
+                hasPendingLevelChoices, notes, abilityScores, lineage, background, archetype, classProgressions,
+                savingThrows, skills, experiencePoints, campaignId, inventory, feats, actions, currency,
+                avatarUrl, classes, exhaustion, allowAbilityReroll, createdAt, updatedAt,
+                Collections.emptyList(), null
+        );
+    }
     public CharacterSheetResponse(
             UUID id,
             UUID userId,

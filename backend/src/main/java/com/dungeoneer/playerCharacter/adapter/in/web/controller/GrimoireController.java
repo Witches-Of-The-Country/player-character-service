@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -55,6 +56,7 @@ public class GrimoireController {
     ) {}
 
     public record UpdateSpellSlotRequest(
+            @Pattern(regexp = "^(?i)(STANDARD|PACT)$", message = "slotType must be STANDARD or PACT")
             String slotType,
             @Min(1) @Max(9) int spellLevel,
             @Min(0) @Max(20) Integer slotsUsed,
@@ -144,6 +146,14 @@ public class GrimoireController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/spell-slots")
+    public ResponseEntity<List<CharacterSpellSlotDto>> getSpellSlots(
+            @PathVariable UUID characterId,
+            @RequestHeader("X-User-Id") UUID userId
+    ) {
+        return ResponseEntity.ok(grimoireUseCase.getSpellSlots(characterId, userId));
+    }
+
     @PatchMapping("/spell-slots")
     public ResponseEntity<CharacterSpellSlotDto> updateSpellSlot(
             @PathVariable UUID characterId,
@@ -161,6 +171,14 @@ public class GrimoireController {
                         request.isManualOverride()
                 )
         ));
+    }
+
+    @PostMapping("/spell-slots/reset")
+    public ResponseEntity<List<CharacterSpellSlotDto>> resetSpellSlots(
+            @PathVariable UUID characterId,
+            @RequestHeader("X-User-Id") UUID userId
+    ) {
+        return ResponseEntity.ok(grimoireUseCase.resetSpellSlots(characterId, userId));
     }
 
     @DeleteMapping("/concentration")

@@ -90,6 +90,19 @@ public class StatusEffectService implements ManageStatusEffectsUseCase {
         return computeCombatState(character.getConcentratingSpellId(), remaining);
     }
 
+    @Transactional(readOnly = true)
+    public CombatStateDto computeCombatStateForCharacter(UUID characterId) {
+        if (characterId == null) {
+            return null;
+        }
+        UUID concentratingSpellId = characterRepository.findById(characterId)
+                .map(PlayerCharacterJpaEntity::getConcentratingSpellId)
+                .orElse(null);
+        List<CharacterStatusEffectJpaEntity> entries =
+                characterStatusEffectRepository.findByCharacterIdOrderByAppliedAtAsc(characterId);
+        return computeCombatState(concentratingSpellId, entries);
+    }
+
     public CombatStateDto computeCombatState(UUID concentratingSpellId, List<CharacterStatusEffectJpaEntity> activeEntries) {
         if (activeEntries == null || activeEntries.isEmpty()) {
             return new CombatStateDto(true, true, true, false, concentratingSpellId, List.of());

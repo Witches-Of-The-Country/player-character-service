@@ -183,16 +183,24 @@ public class Srd2024RulesEngine implements RulesEngine {
         if (casters == null || casters.isEmpty()) {
             return Map.of();
         }
+        List<CasterProgression> standardCasters = casters.stream()
+                .filter(c -> c.classLevel() > 0
+                        && c.spellcastingType() != null
+                        && c.spellcastingType() != SpellcastingType.NONE
+                        && c.spellcastingType() != SpellcastingType.PACT)
+                .toList();
+        if (standardCasters.isEmpty()) {
+            return Map.of();
+        }
         int effectiveLevel = 0;
-        for (CasterProgression c : casters) {
-            if (c.classLevel() <= 0 || c.spellcastingType() == null) continue;
+        for (CasterProgression c : standardCasters) {
             switch (c.spellcastingType()) {
                 case FULL -> effectiveLevel += c.classLevel();
-                case HALF -> effectiveLevel += (casters.size() == 1)
+                case HALF -> effectiveLevel += (standardCasters.size() == 1)
                         ? (c.classLevel() + 1) / 2
                         : c.classLevel() / 2;
                 case THIRD -> effectiveLevel += c.classLevel() / 3;
-                case PACT, NONE -> { /* Pact Magic is tracked separately */ }
+                case PACT, NONE -> { /* Filtered above */ }
             }
         }
         return Srd2014RulesEngine.slotsForEffectiveLevel(effectiveLevel);

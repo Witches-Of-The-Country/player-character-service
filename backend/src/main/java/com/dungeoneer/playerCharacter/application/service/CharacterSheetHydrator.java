@@ -1,12 +1,17 @@
 package com.dungeoneer.playerCharacter.application.service;
 
+import com.dungeoneer.playerCharacter.adapter.out.persistence.CharacterSpellSlotJpaEntity;
+import com.dungeoneer.playerCharacter.adapter.out.persistence.SpringDataCharacterSpellSlotRepository;
 import com.dungeoneer.playerCharacter.application.dto.CharacterActionDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterClassSummaryDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterFeatDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterItemDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterSheetResult;
+import com.dungeoneer.playerCharacter.application.dto.CharacterSpellSlotDto;
+import com.dungeoneer.playerCharacter.application.dto.CombatStateDto;
 import com.dungeoneer.playerCharacter.application.dto.CurrencyPouchDto;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dungeoneer.playerCharacter.domain.model.AbilityScores;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.ArmorCategory;
@@ -25,6 +30,8 @@ import com.dungeoneer.playerCharacter.domain.model.MechanicalEffects;
 import com.dungeoneer.playerCharacter.domain.model.PlayerCharacter;
 import com.dungeoneer.playerCharacter.domain.model.RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.playerCharacter.domain.model.SpellPreparationType;
+import com.dungeoneer.playerCharacter.domain.model.SpellcastingType;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
 import com.dungeoneer.playerCharacter.domain.model.Srd2014RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Srd2024RulesEngine;
@@ -47,9 +54,22 @@ import java.util.stream.Collectors;
 public class CharacterSheetHydrator {
 
     private final ReferenceDataRepository referenceDataRepository;
+    private final SpringDataCharacterSpellSlotRepository spellSlotRepository;
+    private final StatusEffectService statusEffectService;
+
+    @Autowired
+    public CharacterSheetHydrator(
+            ReferenceDataRepository referenceDataRepository,
+            SpringDataCharacterSpellSlotRepository spellSlotRepository,
+            StatusEffectService statusEffectService
+    ) {
+        this.referenceDataRepository = referenceDataRepository;
+        this.spellSlotRepository = spellSlotRepository;
+        this.statusEffectService = statusEffectService;
+    }
 
     public CharacterSheetHydrator(ReferenceDataRepository referenceDataRepository) {
-        this.referenceDataRepository = referenceDataRepository;
+        this(referenceDataRepository, null, null);
     }
 
     public CharacterSheetResult hydrate(PlayerCharacter character) {
@@ -77,24 +97,96 @@ public class CharacterSheetHydrator {
             Archetype arch = referenceDataRepository.findArchetypeById(cp.getArchetypeId()).orElse(null);
             String cName = arch != null ? arch.getName() : "Unknown";
             String hitDie = arch != null && arch.getHitDice() != null ? arch.getHitDice().name() : "D8";
-            String scName = null;
-            if (cp.getSubclassId() != null) {
-                scName = referenceDataRepository.findSubclassById(cp.getSubclassId())
-                        .map(Subclass::getName)
-                        .orElse(null);
-            }
+            Subclass sc = cp.getSubclassId() != null
+                    ? referenceDataRepository.findSubclassById(cp.getSubclassId()).orElse(null)
+                    : null;
+            String scName = sc != null ? sc.getName() : null;
+
+            SpellcastingType effectiveCastingType = (sc != null && sc.getSpellcastingType() != null && sc.getSpellcastingType() != SpellcastingType.NONE)
+                    ? sc.getSpellcastingType()
+                    : (arch != null && arch.getSpellcastingType() != null ? arch.getSpellcastingType() : SpellcastingType.NONE);
+            String effectiveCastingAbility = (sc != null && sc.getSpellcastingAbility() != null)
+                    ? sc.getSpellcastingAbility()
+                    : (arch != null ? arch.getSpellcastingAbility() : null);
+            SpellPreparationType effectivePrepType = (sc != null && sc.getSpellPreparationType() != null && sc.getSpellPreparationType() != SpellPreparationType.NONE)
+                    ? sc.getSpellPreparationType()
+                    : (arch != null && arch.getSpellPreparationType() != null ? arch.getSpellPreparationType() : SpellPreparationType.NONE);
+
             classes.add(new CharacterClassSummaryDto(
                     cp.getId(),
+                    cp.getArchetypeId(),
+                    cp.getSubclassId(),
                     cName,
                     scName,
                     cp.getClassLevel(),
                     hitDie,
                     cp.getHitDiceSpent(),
-                    cp.getAvailableHitDice()
+                    cp.getAvailableHitDice(),
+                    effectiveCastingType.name(),
+                    effectiveCastingAbility,
+                    effectivePrepType.name()
             ));
         }
 
-        return toSheetResult(character, archetype, lineage, background, itemMap, featMap, classes);
+        List<CharacterSpellSlotDto> spellSlots = spellSlotRepository != null
+                ? spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(character.getId())
+                    .stream()
+                    .map(e -> new CharacterSpellSlotDto(
+                            e.getId(),
+                            e.getSlotType(),
+                            e.getSpellLevel(),
+                            e.getSlotsMax(),
+                            e.getSlotsUsed(),
+                            Math.max(0, e.getSlotsMax() - e.getSlotsUsed()),
+                            e.isManualOverride()
+                    ))
+                    .toList()
+                : Collections.emptyList();
+
+        CombatStateDto combatState = statusEffectService != null
+                ? statusEffectService.computeCombatStateForCharacter(character.getId())
+                : null;
+
+        CharacterSheetResult baseResult = toSheetResult(character, archetype, lineage, background, itemMap, featMap, classes);
+        return new CharacterSheetResult(
+                baseResult.id(),
+                baseResult.userId(),
+                baseResult.name(),
+                baseResult.level(),
+                baseResult.hitPointsCurrent(),
+                baseResult.hitPointsMax(),
+                baseResult.hitPointsTemp(),
+                baseResult.armorClass(),
+                baseResult.initiativeBonus(),
+                baseResult.speed(),
+                baseResult.proficiencyBonus(),
+                baseResult.ruleset(),
+                baseResult.abilityScoreMethod(),
+                baseResult.hpCalculationMethod(),
+                baseResult.hasPendingLevelChoices(),
+                baseResult.notes(),
+                baseResult.abilityScores(),
+                baseResult.lineage(),
+                baseResult.background(),
+                baseResult.archetype(),
+                baseResult.classProgressions(),
+                baseResult.savingThrows(),
+                baseResult.skills(),
+                baseResult.experiencePoints(),
+                baseResult.campaignId(),
+                baseResult.inventory(),
+                baseResult.feats(),
+                baseResult.actions(),
+                baseResult.currency(),
+                baseResult.avatarUrl(),
+                baseResult.classes(),
+                baseResult.exhaustion(),
+                baseResult.allowAbilityReroll(),
+                baseResult.createdAt(),
+                baseResult.updatedAt(),
+                spellSlots,
+                combatState
+        );
     }
 
     private static final Map<String, String> SKILL_TO_ABILITY = new LinkedHashMap<>();

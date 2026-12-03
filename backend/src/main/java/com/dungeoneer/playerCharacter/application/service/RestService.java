@@ -1,5 +1,9 @@
 package com.dungeoneer.playerCharacter.application.service;
 
+import com.dungeoneer.playerCharacter.adapter.out.persistence.CharacterSpellJpaEntity;
+import com.dungeoneer.playerCharacter.adapter.out.persistence.CharacterSpellSlotJpaEntity;
+import com.dungeoneer.playerCharacter.adapter.out.persistence.SpringDataCharacterSpellRepository;
+import com.dungeoneer.playerCharacter.adapter.out.persistence.SpringDataCharacterSpellSlotRepository;
 import com.dungeoneer.playerCharacter.application.dto.CharacterSheetResult;
 import com.dungeoneer.playerCharacter.application.dto.RestCommand;
 import com.dungeoneer.playerCharacter.application.port.in.RestUseCase;
@@ -41,14 +45,29 @@ public class RestService implements RestUseCase {
     private final ReferenceDataRepository referenceDataRepository;
     private final CharacterSheetHydrator sheetHydrator;
     private final DiceRoller diceRoller;
+    private final SpringDataCharacterSpellSlotRepository spellSlotRepository;
+    private final SpringDataCharacterSpellRepository characterSpellRepository;
 
     @Autowired
     public RestService(
             PlayerCharacterRepositoryPort characterRepository,
             ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator sheetHydrator,
+            SpringDataCharacterSpellSlotRepository spellSlotRepository,
+            SpringDataCharacterSpellRepository characterSpellRepository
+    ) {
+        this(characterRepository, referenceDataRepository, sheetHydrator,
+                sides -> ThreadLocalRandom.current().nextInt(1, Math.max(1, sides) + 1),
+                spellSlotRepository, characterSpellRepository);
+    }
+
+    public RestService(
+            PlayerCharacterRepositoryPort characterRepository,
+            ReferenceDataRepository referenceDataRepository,
             CharacterSheetHydrator sheetHydrator
     ) {
-        this(characterRepository, referenceDataRepository, sheetHydrator, sides -> ThreadLocalRandom.current().nextInt(1, Math.max(1, sides) + 1));
+        this(characterRepository, referenceDataRepository, sheetHydrator,
+                sides -> ThreadLocalRandom.current().nextInt(1, Math.max(1, sides) + 1), null, null);
     }
 
     public RestService(
@@ -57,10 +76,23 @@ public class RestService implements RestUseCase {
             CharacterSheetHydrator sheetHydrator,
             DiceRoller diceRoller
     ) {
+        this(characterRepository, referenceDataRepository, sheetHydrator, diceRoller, null, null);
+    }
+
+    public RestService(
+            PlayerCharacterRepositoryPort characterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator sheetHydrator,
+            DiceRoller diceRoller,
+            SpringDataCharacterSpellSlotRepository spellSlotRepository,
+            SpringDataCharacterSpellRepository characterSpellRepository
+    ) {
         this.characterRepository = characterRepository;
         this.referenceDataRepository = referenceDataRepository;
         this.sheetHydrator = sheetHydrator;
         this.diceRoller = diceRoller != null ? diceRoller : sides -> ThreadLocalRandom.current().nextInt(1, Math.max(1, sides) + 1);
+        this.spellSlotRepository = spellSlotRepository;
+        this.characterSpellRepository = characterSpellRepository;
     }
 
     @Override
@@ -104,7 +136,8 @@ public class RestService implements RestUseCase {
             List<CharacterFeat> updatedFeats = recoverFeats(characterId, character, RestType.LONG, proficiencyBonus);
             characterToSave = characterToSave.withFeats(updatedFeats);
 
-            // 5. Restore spell slots: all restored (when modeled in entity)
+            // 5. Restore spell slots & innate free casts (all restored on Long Rest)
+            recoverSpellSlotsAndInnateCasts(characterId, RestType.LONG);
 
         } else if (type == RestType.SHORT) {
             // Short Rest:
@@ -156,12 +189,51 @@ public class RestService implements RestUseCase {
             // Recover feat charges configured for short rest
             List<CharacterFeat> updatedFeats = recoverFeats(characterId, character, RestType.SHORT, proficiencyBonus);
             characterToSave = characterToSave.withFeats(updatedFeats);
+
+            // Recover Pact Magic slots & SHORT_REST innate free casts
+            recoverSpellSlotsAndInnateCasts(characterId, RestType.SHORT);
         }
 
         characterRepository.save(characterToSave);
 
         PlayerCharacter fresh = getCharacter(characterId, userId);
         return sheetHydrator.hydrate(fresh);
+    }
+
+    private void recoverSpellSlotsAndInnateCasts(UUID characterId, RestType restType) {
+        if (spellSlotRepository != null) {
+            List<CharacterSpellSlotJpaEntity> slots = spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(characterId);
+            List<CharacterSpellSlotJpaEntity> updatedSlots = new ArrayList<>();
+            for (CharacterSpellSlotJpaEntity slot : slots) {
+                boolean shouldReset = restType == RestType.LONG || "PACT".equalsIgnoreCase(slot.getSlotType());
+                if (shouldReset && slot.getSlotsUsed() > 0) {
+                    slot.setSlotsUsed(0);
+                    updatedSlots.add(slot);
+                }
+            }
+            if (!updatedSlots.isEmpty()) {
+                spellSlotRepository.saveAll(updatedSlots);
+            }
+        }
+        if (characterSpellRepository != null) {
+            List<CharacterSpellJpaEntity> spells = characterSpellRepository.findByCharacterId(characterId);
+            List<CharacterSpellJpaEntity> updatedSpells = new ArrayList<>();
+            for (CharacterSpellJpaEntity entry : spells) {
+                if (entry.getFreeCastsMax() == null || entry.getResetOn() == null) {
+                    continue;
+                }
+                String resetOn = entry.getResetOn().trim().toUpperCase();
+                boolean shouldReset = "SHORT_REST".equals(resetOn)
+                        || (restType == RestType.LONG && "LONG_REST".equals(resetOn));
+                if (shouldReset && !entry.getFreeCastsMax().equals(entry.getFreeCastsRemaining())) {
+                    entry.setFreeCastsRemaining(entry.getFreeCastsMax());
+                    updatedSpells.add(entry);
+                }
+            }
+            if (!updatedSpells.isEmpty()) {
+                characterSpellRepository.saveAll(updatedSpells);
+            }
+        }
     }
 
     @Override

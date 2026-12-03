@@ -33,6 +33,7 @@ import com.dungeoneer.playerCharacter.domain.model.RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Srd2014RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Srd2024RulesEngine;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +56,22 @@ public class CreateCharacterService implements CreateCharacterUseCase {
     private final ReferenceDataRepository referenceDataRepository;
     private final AbilityRollRepositoryPort abilityRollRepository;
     private final HpRollRepositoryPort hpRollRepository;
+    private final SpellSlotSyncService spellSlotSyncService;
+
+    @Autowired
+    public CreateCharacterService(
+            PlayerCharacterRepositoryPort playerCharacterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            AbilityRollRepositoryPort abilityRollRepository,
+            HpRollRepositoryPort hpRollRepository,
+            SpellSlotSyncService spellSlotSyncService
+    ) {
+        this.playerCharacterRepository = playerCharacterRepository;
+        this.referenceDataRepository = referenceDataRepository;
+        this.abilityRollRepository = abilityRollRepository;
+        this.hpRollRepository = hpRollRepository;
+        this.spellSlotSyncService = spellSlotSyncService;
+    }
 
     public CreateCharacterService(
             PlayerCharacterRepositoryPort playerCharacterRepository,
@@ -62,10 +79,7 @@ public class CreateCharacterService implements CreateCharacterUseCase {
             AbilityRollRepositoryPort abilityRollRepository,
             HpRollRepositoryPort hpRollRepository
     ) {
-        this.playerCharacterRepository = playerCharacterRepository;
-        this.referenceDataRepository = referenceDataRepository;
-        this.abilityRollRepository = abilityRollRepository;
-        this.hpRollRepository = hpRollRepository;
+        this(playerCharacterRepository, referenceDataRepository, abilityRollRepository, hpRollRepository, null);
     }
 
     @Override
@@ -396,8 +410,53 @@ public class CreateCharacterService implements CreateCharacterUseCase {
         );
 
         PlayerCharacter saved = playerCharacterRepository.save(character);
+        List<com.dungeoneer.playerCharacter.application.dto.CharacterSpellSlotDto> syncedSlots = spellSlotSyncService != null
+                ? spellSlotSyncService.syncSlots(saved)
+                : Collections.emptyList();
 
-        return CharacterSheetHydrator.toSheetResult(saved, archetype, lineage, background, Collections.emptyMap(), featMap);
+        CharacterSheetResult baseResult = CharacterSheetHydrator.toSheetResult(saved, archetype, lineage, background, Collections.emptyMap(), featMap);
+        if (syncedSlots.isEmpty()) {
+            return baseResult;
+        }
+        return new CharacterSheetResult(
+                baseResult.id(),
+                baseResult.userId(),
+                baseResult.name(),
+                baseResult.level(),
+                baseResult.hitPointsCurrent(),
+                baseResult.hitPointsMax(),
+                baseResult.hitPointsTemp(),
+                baseResult.armorClass(),
+                baseResult.initiativeBonus(),
+                baseResult.speed(),
+                baseResult.proficiencyBonus(),
+                baseResult.ruleset(),
+                baseResult.abilityScoreMethod(),
+                baseResult.hpCalculationMethod(),
+                baseResult.hasPendingLevelChoices(),
+                baseResult.notes(),
+                baseResult.abilityScores(),
+                baseResult.lineage(),
+                baseResult.background(),
+                baseResult.archetype(),
+                baseResult.classProgressions(),
+                baseResult.savingThrows(),
+                baseResult.skills(),
+                baseResult.experiencePoints(),
+                baseResult.campaignId(),
+                baseResult.inventory(),
+                baseResult.feats(),
+                baseResult.actions(),
+                baseResult.currency(),
+                baseResult.avatarUrl(),
+                baseResult.classes(),
+                baseResult.exhaustion(),
+                baseResult.allowAbilityReroll(),
+                baseResult.createdAt(),
+                baseResult.updatedAt(),
+                syncedSlots,
+                null
+        );
     }
 
     private AbilityScores applyAbilityMap(AbilityScores scores, Map<String, Integer> bonuses) {

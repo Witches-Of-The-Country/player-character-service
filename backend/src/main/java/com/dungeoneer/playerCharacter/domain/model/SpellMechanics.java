@@ -54,8 +54,25 @@ public record SpellMechanics(
             boolean conditional,
             String conditionNote,
             boolean cantripScaling,
-            int upcastDicePerLevel
-    ) {}
+            int upcastDicePerLevel,
+            List<String> damageTypeOptions
+    ) {
+        public SpellDamageRoll {
+            damageTypeOptions = damageTypeOptions == null ? List.of() : List.copyOf(damageTypeOptions);
+        }
+
+        public SpellDamageRoll(
+                int diceCount,
+                String diceType,
+                String damageType,
+                boolean conditional,
+                String conditionNote,
+                boolean cantripScaling,
+                int upcastDicePerLevel
+        ) {
+            this(diceCount, diceType, damageType, conditional, conditionNote, cantripScaling, upcastDicePerLevel, List.of());
+        }
+    }
 
     public record SpellHealingRoll(
             int diceCount,
@@ -70,6 +87,17 @@ public record SpellMechanics(
             String diceType,
             int flatBonus,
             boolean addSpellcastingMod,
-            int upcastDicePerLevel
-    ) {}
+            int upcastDicePerLevel,
+            int upcastFlatPerLevel
+    ) {
+        public SpellTempHpRoll(
+                int diceCount,
+                String diceType,
+                int flatBonus,
+                boolean addSpellcastingMod,
+                int upcastDicePerLevel
+        ) {
+            this(diceCount, diceType, flatBonus, addSpellcastingMod, upcastDicePerLevel, 0);
+        }
+    }
 }

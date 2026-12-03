@@ -48,5 +48,13 @@ public interface ManageGrimoireUseCase {
 
     CharacterSpellSlotDto updateSpellSlot(UUID characterId, UUID userId, UpdateSpellSlotCommand command);
 
+    default List<CharacterSpellSlotDto> getSpellSlots(UUID characterId, UUID userId) {
+        return List.of();
+    }
+
+    default List<CharacterSpellSlotDto> resetSpellSlots(UUID characterId, UUID userId) {
+        return List.of();
+    }
+
     void breakConcentration(UUID characterId, UUID userId);
 }

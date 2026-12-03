@@ -134,7 +134,9 @@ public final class PlayerCharacterWebMapper {
                 result.exhaustion(),
                 result.allowAbilityReroll(),
                 result.createdAt(),
-                result.updatedAt()
+                result.updatedAt(),
+                result.spellSlots(),
+                result.combatState()
         );
     }
 

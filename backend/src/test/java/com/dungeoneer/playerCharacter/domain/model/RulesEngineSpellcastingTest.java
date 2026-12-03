@@ -43,6 +43,24 @@ class RulesEngineSpellcastingTest {
                 List.of(new RulesEngine.CasterProgression(SpellcastingType.HALF, 1))
         );
         assertEquals(Map.of(1, 2), paladin1);
+
+        // Paladin 1 + Fighter 1 (NONE) -> NONE must be ignored so Paladin 1 rounds up to 2x 1st-level slots
+        Map<Integer, Integer> paladin1Fighter1 = srd2024.calculateStandardSpellSlots(
+                List.of(
+                        new RulesEngine.CasterProgression(SpellcastingType.HALF, 1),
+                        new RulesEngine.CasterProgression(SpellcastingType.NONE, 1)
+                )
+        );
+        assertEquals(Map.of(1, 2), paladin1Fighter1);
+
+        // Paladin 1 + Warlock 1 (PACT) -> PACT must be ignored for Standard slots
+        Map<Integer, Integer> paladin1Warlock1 = srd2024.calculateStandardSpellSlots(
+                List.of(
+                        new RulesEngine.CasterProgression(SpellcastingType.HALF, 1),
+                        new RulesEngine.CasterProgression(SpellcastingType.PACT, 1)
+                )
+        );
+        assertEquals(Map.of(1, 2), paladin1Warlock1);
     }
 
     @Test
