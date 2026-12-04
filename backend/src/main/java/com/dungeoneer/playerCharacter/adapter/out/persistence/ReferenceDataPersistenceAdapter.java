@@ -99,19 +99,19 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @Cacheable(value = "ref-srd-by-id", key = "'arch:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
+    @Cacheable(value = "ref-srd-by-id", key = "'arch:' + #id", unless = "#result == null || #result.ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Archetype> findArchetypeById(UUID id) {
         return archetypeRepository.findById(id).map(ArchetypeJpaEntity::toDomain);
     }
 
     @Override
-    @Cacheable(value = "ref-srd-by-id", key = "'lin:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
+    @Cacheable(value = "ref-srd-by-id", key = "'lin:' + #id", unless = "#result == null || #result.ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Lineage> findLineageById(UUID id) {
         return lineageRepository.findById(id).map(LineageJpaEntity::toDomain);
     }
 
     @Override
-    @Cacheable(value = "ref-srd-by-id", key = "'bg:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
+    @Cacheable(value = "ref-srd-by-id", key = "'bg:' + #id", unless = "#result == null || #result.ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Background> findBackgroundById(UUID id) {
         return backgroundRepository.findById(id).map(BackgroundJpaEntity::toDomain);
     }
@@ -132,7 +132,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @Cacheable(value = "ref-srd-by-id", key = "'sub:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
+    @Cacheable(value = "ref-srd-by-id", key = "'sub:' + #id", unless = "#result == null || #result.ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Subclass> findSubclassById(UUID id) {
         return subclassRepository.findById(id).map(SubclassJpaEntity::toDomain);
     }
