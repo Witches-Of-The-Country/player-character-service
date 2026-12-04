@@ -4,6 +4,7 @@ import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.HitDiceEnum;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.SpellPreparationType;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import com.dungeoneer.playerCharacter.domain.model.SpellcastingType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -66,6 +67,19 @@ public class ArchetypeJpaEntity {
     @Column(name = "owner_id")
     private UUID ownerId;
 
+    @Column(name = "tavern_id")
+    private UUID tavernId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 30)
+    private ModerationStatus moderationStatus;
+
+    @Column(name = "module_tag", length = 80)
+    private String moduleTag;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "spell_preparation_type", length = 20, nullable = false)
     private SpellPreparationType spellPreparationType = SpellPreparationType.NONE;
@@ -97,7 +111,11 @@ public class ArchetypeJpaEntity {
                 this.source,
                 this.ownerId,
                 subLevel,
-                this.spellPreparationType != null ? this.spellPreparationType : SpellPreparationType.NONE
+                this.spellPreparationType != null ? this.spellPreparationType : SpellPreparationType.NONE,
+                this.tavernId,
+                this.moderationStatus,
+                this.moduleTag,
+                this.deletedAt
         );
     }
 
@@ -115,6 +133,10 @@ public class ArchetypeJpaEntity {
         entity.setRuleset(domain.getRuleset());
         entity.setSource(domain.getSource());
         entity.setOwnerId(domain.getOwnerId());
+        entity.setTavernId(domain.getTavernId());
+        entity.setModerationStatus(domain.getModerationStatus());
+        entity.setModuleTag(domain.getModuleTag());
+        entity.setDeletedAt(domain.getDeletedAt());
         entity.setSpellPreparationType(domain.getSpellPreparationType());
         return entity;
     }
@@ -213,6 +235,38 @@ public class ArchetypeJpaEntity {
 
     public void setOwnerId(UUID ownerId) {
         this.ownerId = ownerId;
+    }
+
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    public void setTavernId(UUID tavernId) {
+        this.tavernId = tavernId;
+    }
+
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(ModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    public void setModuleTag(String moduleTag) {
+        this.moduleTag = moduleTag;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public SpellPreparationType getSpellPreparationType() {

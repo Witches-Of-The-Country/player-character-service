@@ -12,7 +12,9 @@ import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.Lineage;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Spell;
+import com.dungeoneer.playerCharacter.domain.model.StatusEffect;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -174,6 +176,42 @@ public interface ReferenceDataRepository {
     }
 
     default List<SpellStatusEffectDto> replaceSpellStatusEffects(UUID spellId, List<SpellStatusEffectRequest> requests) {
+        return List.of();
+    }
+
+    default Optional<StatusEffect> findStatusEffectById(UUID id) {
+        return Optional.empty();
+    }
+
+    default StatusEffect saveStatusEffect(StatusEffect statusEffect) {
+        throw new UnsupportedOperationException("saveStatusEffect not implemented");
+    }
+
+    default List<Spell> findTavernSpells(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<Feat> findTavernFeats(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<Item> findTavernItems(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<Archetype> findTavernArchetypes(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<Subclass> findTavernSubclasses(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<Lineage> findTavernLineages(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        return List.of();
+    }
+
+    default List<StatusEffect> findTavernStatusEffects(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
         return List.of();
     }
 }

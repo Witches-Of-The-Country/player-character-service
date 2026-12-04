@@ -11,6 +11,7 @@ import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import com.dungeoneer.playerCharacter.domain.model.WeaponMechanics;
 import com.dungeoneer.playerCharacter.domain.model.WeaponProperty;
 import com.dungeoneer.playerCharacter.domain.model.WondrousMechanics;
@@ -85,6 +86,19 @@ public class ItemJpaEntity {
 
     @Column(name = "owner_id")
     private UUID ownerId;
+
+    @Column(name = "tavern_id")
+    private UUID tavernId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 30)
+    private ModerationStatus moderationStatus;
+
+    @Column(name = "module_tag", length = 80)
+    private String moduleTag;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 
     @Column(name = "mechanical_properties", columnDefinition = "jsonb", nullable = false)
     @JdbcTypeCode(SqlTypes.JSON)
@@ -163,7 +177,7 @@ public class ItemJpaEntity {
 
     public static ItemJpaEntity fromDomain(Item item) {
         String json = serializeMechanics(item.getMechanicalProperties());
-        return new ItemJpaEntity(
+        ItemJpaEntity entity = new ItemJpaEntity(
                 item.getId(),
                 item.getRuleset(),
                 item.getSlug(),
@@ -181,6 +195,11 @@ public class ItemJpaEntity {
                 json,
                 item.getDefaultSlot()
         );
+        entity.setTavernId(item.getTavernId());
+        entity.setModerationStatus(item.getModerationStatus());
+        entity.setModuleTag(item.getModuleTag());
+        entity.setDeletedAt(item.getDeletedAt());
+        return entity;
     }
 
     public Item toDomain() {
@@ -201,7 +220,11 @@ public class ItemJpaEntity {
                 this.source,
                 this.ownerId,
                 mechanics,
-                this.defaultSlot
+                this.defaultSlot,
+                this.tavernId,
+                this.moderationStatus,
+                this.moduleTag,
+                this.deletedAt
         );
     }
 
@@ -387,6 +410,38 @@ public class ItemJpaEntity {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    public void setTavernId(UUID tavernId) {
+        this.tavernId = tavernId;
+    }
+
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(ModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    public void setModuleTag(String moduleTag) {
+        this.moduleTag = moduleTag;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public String getMechanicalProperties() {

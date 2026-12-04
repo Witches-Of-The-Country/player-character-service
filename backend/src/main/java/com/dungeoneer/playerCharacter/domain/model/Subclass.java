@@ -2,10 +2,13 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Subclass {
+public class Subclass implements HomebrewGoverned {
 
     private final UUID id;
     private final UUID archetypeId;
@@ -19,6 +22,10 @@ public class Subclass {
     private final SpellcastingType spellcastingType;
     private final String spellcastingAbility;
     private final SpellPreparationType spellPreparationType;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Subclass(
             UUID id,
@@ -46,7 +53,11 @@ public class Subclass {
             UUID ownerId,
             SpellcastingType spellcastingType,
             String spellcastingAbility,
-            SpellPreparationType spellPreparationType
+            SpellPreparationType spellPreparationType,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Subclass id cannot be null.");
@@ -76,6 +87,28 @@ public class Subclass {
         this.spellcastingType = spellcastingType;
         this.spellcastingAbility = spellcastingAbility;
         this.spellPreparationType = spellPreparationType;
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Subclass(
+            UUID id,
+            UUID archetypeId,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String description,
+            String source,
+            UUID ownerId,
+            SpellcastingType spellcastingType,
+            String spellcastingAbility,
+            SpellPreparationType spellPreparationType
+    ) {
+        this(id, archetypeId, ruleset, slug, nameEn, name, description, source, ownerId,
+                spellcastingType, spellcastingAbility, spellPreparationType, null, null, null, null);
     }
 
     public SpellcastingType getSpellcastingType() {
@@ -124,6 +157,26 @@ public class Subclass {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     @Override

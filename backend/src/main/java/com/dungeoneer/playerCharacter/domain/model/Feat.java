@@ -2,10 +2,13 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Feat {
+public class Feat implements HomebrewGoverned {
 
     private final UUID id;
     private final Ruleset ruleset;
@@ -18,6 +21,10 @@ public class Feat {
     private final UUID ownerId;
     private final FeatType featType;
     private final MechanicalEffects mechanicalEffects;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Feat(
             UUID id,
@@ -30,7 +37,11 @@ public class Feat {
             String source,
             UUID ownerId,
             FeatType featType,
-            MechanicalEffects mechanicalEffects
+            MechanicalEffects mechanicalEffects,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Feat id cannot be null");
@@ -59,6 +70,26 @@ public class Feat {
         this.ownerId = ownerId;
         this.featType = featType != null ? featType : FeatType.GENERAL;
         this.mechanicalEffects = mechanicalEffects != null ? mechanicalEffects : MechanicalEffects.empty();
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Feat(
+            UUID id,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String prerequisites,
+            String description,
+            String source,
+            UUID ownerId,
+            FeatType featType,
+            MechanicalEffects mechanicalEffects
+    ) {
+        this(id, ruleset, slug, nameEn, name, prerequisites, description, source, ownerId, featType, mechanicalEffects, null, null, null, null);
     }
 
     public Feat(
@@ -129,6 +160,26 @@ public class Feat {
 
     public MechanicalEffects getMechanicalEffects() {
         return mechanicalEffects;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     @Override

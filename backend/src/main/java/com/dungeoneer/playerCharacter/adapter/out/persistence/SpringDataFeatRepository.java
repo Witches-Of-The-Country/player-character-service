@@ -1,5 +1,7 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,8 +13,9 @@ public interface SpringDataFeatRepository extends JpaRepository<FeatJpaEntity, U
 
     @Query(value = """
         SELECT * FROM player_character.feats f
-        WHERE (CAST(:ruleset AS VARCHAR) IS NULL OR f.ruleset = CAST(:ruleset AS VARCHAR))
-          AND (f.owner_id IS NULL OR CAST(:ownerId AS UUID) IS NULL OR f.owner_id = CAST(:ownerId AS UUID))
+        WHERE f.ruleset IN ('SRD_2014', 'SRD_2024')
+          AND f.deleted_at IS NULL
+          AND (CAST(:ruleset AS VARCHAR) IS NULL OR f.ruleset = CAST(:ruleset AS VARCHAR))
           AND (CAST(:featTypesStr AS VARCHAR) IS NULL OR f.feat_type = ANY(string_to_array(CAST(:featTypesStr AS VARCHAR), ',')))
           AND (
             CAST(:q AS VARCHAR) IS NULL
@@ -33,5 +36,22 @@ public interface SpringDataFeatRepository extends JpaRepository<FeatJpaEntity, U
             @Param("afterId") UUID afterId,
             @Param("limit") int limit,
             @Param("ownerId") UUID ownerId
+    );
+
+    @Query("""
+            SELECT f FROM FeatJpaEntity f
+            WHERE f.tavernId IN :tavernIds
+              AND f.deletedAt IS NULL
+              AND (:moderationStatus IS NULL OR f.moderationStatus = :moderationStatus)
+              AND (:moduleTag = '' OR f.moduleTag = :moduleTag)
+              AND (:q = '' OR LOWER(f.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(f.nameEn) LIKE LOWER(CONCAT('%', :q, '%')))
+            ORDER BY f.name ASC, f.id ASC
+            """)
+    List<FeatJpaEntity> findTavernFeats(
+            @Param("tavernIds") List<UUID> tavernIds,
+            @Param("moderationStatus") ModerationStatus moderationStatus,
+            @Param("moduleTag") String moduleTag,
+            @Param("q") String q,
+            Pageable pageable
     );
 }

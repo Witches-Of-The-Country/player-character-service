@@ -33,6 +33,7 @@ import com.dungeoneer.playerCharacter.domain.model.RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Srd2014RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Srd2024RulesEngine;
+import com.dungeoneer.tavern.application.service.TavernHomebrewAuthorizationHelper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,8 +58,25 @@ public class CreateCharacterService implements CreateCharacterUseCase {
     private final AbilityRollRepositoryPort abilityRollRepository;
     private final HpRollRepositoryPort hpRollRepository;
     private final SpellSlotSyncService spellSlotSyncService;
+    private final TavernHomebrewAuthorizationHelper tavernAuth;
 
     @Autowired
+    public CreateCharacterService(
+            PlayerCharacterRepositoryPort playerCharacterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            AbilityRollRepositoryPort abilityRollRepository,
+            HpRollRepositoryPort hpRollRepository,
+            SpellSlotSyncService spellSlotSyncService,
+            TavernHomebrewAuthorizationHelper tavernAuth
+    ) {
+        this.playerCharacterRepository = playerCharacterRepository;
+        this.referenceDataRepository = referenceDataRepository;
+        this.abilityRollRepository = abilityRollRepository;
+        this.hpRollRepository = hpRollRepository;
+        this.spellSlotSyncService = spellSlotSyncService;
+        this.tavernAuth = tavernAuth;
+    }
+
     public CreateCharacterService(
             PlayerCharacterRepositoryPort playerCharacterRepository,
             ReferenceDataRepository referenceDataRepository,
@@ -71,6 +89,7 @@ public class CreateCharacterService implements CreateCharacterUseCase {
         this.abilityRollRepository = abilityRollRepository;
         this.hpRollRepository = hpRollRepository;
         this.spellSlotSyncService = spellSlotSyncService;
+        this.tavernAuth = null;
     }
 
     public CreateCharacterService(
@@ -90,9 +109,11 @@ public class CreateCharacterService implements CreateCharacterUseCase {
 
         Archetype archetype = referenceDataRepository.findArchetypeById(command.archetypeId())
                 .orElseThrow(() -> new CharacterValidationException("Archetype not found: " + command.archetypeId()));
+        HomebrewAttachmentGuard.validate(archetype, command.userId(), tavernAuth);
 
         Lineage lineage = referenceDataRepository.findLineageById(command.lineageId())
                 .orElseThrow(() -> new CharacterValidationException("Lineage not found: " + command.lineageId()));
+        HomebrewAttachmentGuard.validate(lineage, command.userId(), tavernAuth);
 
         Background background = referenceDataRepository.findBackgroundById(command.backgroundId())
                 .orElseThrow(() -> new CharacterValidationException("Background not found: " + command.backgroundId()));
@@ -161,6 +182,7 @@ public class CreateCharacterService implements CreateCharacterUseCase {
         if (command.originFeatId() != null) {
             Feat f = referenceDataRepository.findFeatById(command.originFeatId())
                     .orElseThrow(() -> new CharacterValidationException("Feat not found: " + command.originFeatId()));
+            HomebrewAttachmentGuard.validate(f, command.userId(), tavernAuth);
             if (f.getFeatType() != FeatType.ORIGIN) {
                 throw new CharacterValidationException("Feat " + f.getName() + " is not an ORIGIN feat.");
             }

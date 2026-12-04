@@ -2,10 +2,13 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Item {
+public class Item implements HomebrewGoverned {
 
     private final UUID id;
     private final Ruleset ruleset;
@@ -23,6 +26,10 @@ public class Item {
     private final UUID ownerId;
     private final ItemMechanics mechanicalProperties;
     private final EquipmentSlot defaultSlot;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Item(
             UUID id,
@@ -77,7 +84,11 @@ public class Item {
             String source,
             UUID ownerId,
             ItemMechanics mechanicalProperties,
-            EquipmentSlot defaultSlot
+            EquipmentSlot defaultSlot,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Item id cannot be null");
@@ -114,6 +125,31 @@ public class Item {
         this.ownerId = ownerId;
         this.mechanicalProperties = mechanicalProperties != null ? mechanicalProperties : new EmptyItemMechanics();
         this.defaultSlot = "MISC".equals(this.itemCategory) ? null : defaultSlot;
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Item(
+            UUID id,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            boolean attunement,
+            String cost,
+            String weight,
+            String description,
+            String source,
+            UUID ownerId,
+            ItemMechanics mechanicalProperties,
+            EquipmentSlot defaultSlot
+    ) {
+        this(id, ruleset, slug, nameEn, name, itemCategory, itemType, rarity, attunement, cost, weight, description, source, ownerId, mechanicalProperties, defaultSlot, null, null, null, null);
     }
 
     public Item(
@@ -213,6 +249,26 @@ public class Item {
 
     public EquipmentSlot getDefaultSlot() {
         return defaultSlot;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     public boolean isEquippable() {

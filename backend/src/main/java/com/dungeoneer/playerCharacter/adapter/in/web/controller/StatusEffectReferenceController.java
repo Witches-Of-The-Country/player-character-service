@@ -2,16 +2,17 @@ package com.dungeoneer.playerCharacter.adapter.in.web.controller;
 
 import com.dungeoneer.playerCharacter.adapter.out.persistence.SpringDataStatusEffectRepository;
 import com.dungeoneer.playerCharacter.adapter.out.persistence.StatusEffectJpaEntity;
-import com.dungeoneer.playerCharacter.application.dto.CreateHomebrewStatusEffectRequest;
 import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
-import jakarta.validation.Valid;
+import com.dungeoneer.playerCharacter.domain.exception.RestValidationException;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -32,37 +33,14 @@ public class StatusEffectReferenceController {
             @RequestParam(defaultValue = "false") boolean includeHomebrew,
             @RequestHeader(value = "X-User-Id", required = false) UUID userId
     ) {
+        if ("HOMEBREW".equalsIgnoreCase(ruleset != null ? ruleset.trim() : "")) {
+            throw new RestValidationException("Official reference encyclopedia does not serve HOMEBREW status effects. Use /api/taverns/{tavernId}/homebrew/status-effects.");
+        }
         String trimmedQuery = (q == null || q.isBlank()) ? null : q.trim();
         PageRequest page = PageRequest.of(0, Math.min(100, Math.max(1, limit)));
-        List<StatusEffectJpaEntity> entities = includeHomebrew
-                ? repository.searchStatusEffectsIncludingHomebrew(ruleset, userId, trimmedQuery, page)
-                : repository.searchStatusEffects(ruleset, userId, trimmedQuery, page);
+        List<StatusEffectJpaEntity> entities = repository.searchStatusEffects(ruleset, null, trimmedQuery, page);
         List<StatusEffectDto> results = entities.stream().map(this::toDto).toList();
         return ResponseEntity.ok(results);
-    }
-
-    @PostMapping
-    public ResponseEntity<StatusEffectDto> create(
-            @RequestHeader("X-User-Id") UUID userId,
-            @Valid @RequestBody CreateHomebrewStatusEffectRequest request
-    ) {
-        StatusEffectJpaEntity entity = new StatusEffectJpaEntity();
-        entity.setRuleset(request.ruleset());
-        entity.setSlug(toSlug(request.nameEn() != null && !request.nameEn().isBlank() ? request.nameEn() : request.name())
-                + "-" + UUID.randomUUID().toString().substring(0, 6));
-        entity.setName(request.name().trim());
-        entity.setNameEn(request.nameEn() != null && !request.nameEn().isBlank() ? request.nameEn().trim() : request.name().trim());
-        entity.setDescription(request.description().trim());
-        entity.setSkipsTurn(request.skipsTurn());
-        entity.setBlocksActions(request.blocksActions());
-        entity.setBlocksReactions(request.blocksReactions());
-        entity.setBlocksMovement(request.blocksMovement());
-        entity.setBreaksConcentration(request.breaksConcentration());
-        entity.setModifiers(request.modifiers() != null ? request.modifiers() : Map.of());
-        entity.setSource("HOMEBREW");
-        entity.setOwnerId(userId);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(repository.save(entity)));
     }
 
     private StatusEffectDto toDto(StatusEffectJpaEntity e) {
@@ -71,9 +49,5 @@ public class StatusEffectReferenceController {
                 e.isSkipsTurn(), e.isBlocksActions(), e.isBlocksReactions(), e.isBlocksMovement(),
                 e.isBreaksConcentration(), e.getModifiers(), e.getSource(), e.getOwnerId()
         );
-    }
-
-    private String toSlug(String input) {
-        return input.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
     }
 }

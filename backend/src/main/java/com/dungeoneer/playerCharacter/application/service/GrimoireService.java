@@ -13,6 +13,8 @@ import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationExcept
 import com.dungeoneer.playerCharacter.domain.exception.SpellSlotExhaustedException;
 import com.dungeoneer.playerCharacter.domain.model.PlayerCharacter;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.tavern.application.service.TavernHomebrewAuthorizationHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,8 +36,33 @@ public class GrimoireService implements ManageGrimoireUseCase {
     private final ReferenceDataRepository referenceDataRepository;
     private final SpellSlotSyncService spellSlotSyncService;
     private final PlayerCharacterRepositoryPort playerCharacterRepositoryPort;
+    private final TavernHomebrewAuthorizationHelper tavernAuth;
 
     @Autowired
+    public GrimoireService(
+            SpringDataPlayerCharacterRepository characterRepository,
+            SpringDataSpellRepository spellRepository,
+            SpringDataCharacterSpellRepository characterSpellRepository,
+            SpringDataCharacterSpellSlotRepository spellSlotRepository,
+            SpringDataCharacterStatusEffectRepository characterStatusEffectRepository,
+            SpringDataStatusEffectRepository statusEffectRepository,
+            ReferenceDataRepository referenceDataRepository,
+            SpellSlotSyncService spellSlotSyncService,
+            PlayerCharacterRepositoryPort playerCharacterRepositoryPort,
+            TavernHomebrewAuthorizationHelper tavernAuth
+    ) {
+        this.characterRepository = characterRepository;
+        this.spellRepository = spellRepository;
+        this.characterSpellRepository = characterSpellRepository;
+        this.spellSlotRepository = spellSlotRepository;
+        this.characterStatusEffectRepository = characterStatusEffectRepository;
+        this.statusEffectRepository = statusEffectRepository;
+        this.referenceDataRepository = referenceDataRepository;
+        this.spellSlotSyncService = spellSlotSyncService;
+        this.playerCharacterRepositoryPort = playerCharacterRepositoryPort;
+        this.tavernAuth = tavernAuth;
+    }
+
     public GrimoireService(
             SpringDataPlayerCharacterRepository characterRepository,
             SpringDataSpellRepository spellRepository,
@@ -56,6 +83,7 @@ public class GrimoireService implements ManageGrimoireUseCase {
         this.referenceDataRepository = referenceDataRepository;
         this.spellSlotSyncService = spellSlotSyncService;
         this.playerCharacterRepositoryPort = playerCharacterRepositoryPort;
+        this.tavernAuth = null;
     }
 
     public GrimoireService(
@@ -93,6 +121,8 @@ public class GrimoireService implements ManageGrimoireUseCase {
         requireOwnedCharacter(characterId, userId);
         SpellJpaEntity spell = spellRepository.findById(command.spellId())
                 .orElseThrow(() -> new CharacterValidationException("Spell not found: " + command.spellId()));
+        boolean isHomebrew = spell.getRuleset() == Ruleset.HOMEBREW || "HOMEBREW".equalsIgnoreCase(spell.getSource());
+        HomebrewAttachmentGuard.validateFields(spell.getTavernId(), userId, isHomebrew, spell.getModerationStatus(), spell.getDeletedAt(), tavernAuth);
 
         CharacterSpellJpaEntity entity = new CharacterSpellJpaEntity();
         entity.setCharacterId(characterId);

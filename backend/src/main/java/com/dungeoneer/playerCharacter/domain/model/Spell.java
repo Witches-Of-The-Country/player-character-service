@@ -2,10 +2,13 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-public class Spell {
+public class Spell implements HomebrewGoverned {
 
     private final UUID id;
     private final Ruleset ruleset;
@@ -22,6 +25,10 @@ public class Spell {
     private final String source;
     private final UUID ownerId;
     private final SpellMechanics mechanics;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Spell(
             UUID id,
@@ -38,7 +45,11 @@ public class Spell {
             String description,
             String source,
             UUID ownerId,
-            SpellMechanics mechanics
+            SpellMechanics mechanics,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Spell id cannot be null");
@@ -77,6 +88,30 @@ public class Spell {
         this.source = (source != null && !source.trim().isEmpty()) ? source.trim() : "HOMEBREW";
         this.ownerId = ownerId;
         this.mechanics = mechanics != null ? mechanics : SpellMechanics.empty();
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Spell(
+            UUID id,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            int level,
+            String school,
+            String castingTime,
+            String rangeArea,
+            String components,
+            String duration,
+            String description,
+            String source,
+            UUID ownerId,
+            SpellMechanics mechanics
+    ) {
+        this(id, ruleset, slug, nameEn, name, level, school, castingTime, rangeArea, components, duration, description, source, ownerId, mechanics, null, null, null, null);
     }
 
     public Spell(
@@ -156,6 +191,26 @@ public class Spell {
 
     public SpellMechanics getMechanics() {
         return mechanics;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 
     @Override

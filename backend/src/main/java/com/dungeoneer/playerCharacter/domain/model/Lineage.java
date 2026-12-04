@@ -2,6 +2,9 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -9,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public class Lineage {
+public class Lineage implements HomebrewGoverned {
 
     private final UUID id;
     private final String name;
@@ -21,6 +24,10 @@ public class Lineage {
     private final Ruleset ruleset;
     private final String source;
     private final UUID ownerId;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Lineage(
             UUID id,
@@ -32,7 +39,11 @@ public class Lineage {
             List<String> traitsSummary,
             Ruleset ruleset,
             String source,
-            UUID ownerId
+            UUID ownerId,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Lineage id cannot be null");
@@ -61,6 +72,26 @@ public class Lineage {
         this.ruleset = ruleset;
         this.source = source != null && !source.trim().isEmpty() ? source.trim() : "SRD";
         this.ownerId = ownerId;
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Lineage(
+            UUID id,
+            String name,
+            String description,
+            int speed,
+            String size,
+            Map<String, Integer> abilityBonuses,
+            List<String> traitsSummary,
+            Ruleset ruleset,
+            String source,
+            UUID ownerId
+    ) {
+        this(id, name, description, speed, size, abilityBonuses, traitsSummary, ruleset, source, ownerId,
+                null, null, null, null);
     }
 
     public UUID getId() {
@@ -101,5 +132,25 @@ public class Lineage {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 }

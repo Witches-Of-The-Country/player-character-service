@@ -1,5 +1,7 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,16 +13,17 @@ public interface SpringDataSpellRepository extends JpaRepository<SpellJpaEntity,
 
     @Query(value = """
         SELECT * FROM player_character.spells s
-        WHERE (CAST(:ruleset AS VARCHAR) IS NULL OR s.ruleset = CAST(:ruleset AS VARCHAR))
-          AND (s.owner_id IS NULL OR CAST(:ownerId AS UUID) IS NULL OR s.owner_id = CAST(:ownerId AS UUID))
+        WHERE s.ruleset IN ('SRD_2014', 'SRD_2024')
+          AND s.deleted_at IS NULL
+          AND (CAST(:ruleset AS VARCHAR) IS NULL OR s.ruleset = CAST(:ruleset AS VARCHAR))
           AND (
-            CAST(:levelsStr AS VARCHAR) IS NULL 
-            OR CAST(:levelsStr AS VARCHAR) = '' 
+            CAST(:levelsStr AS VARCHAR) IS NULL
+            OR CAST(:levelsStr AS VARCHAR) = ''
             OR s.level = ANY(string_to_array(CAST(:levelsStr AS VARCHAR), ',')::int[])
           )
           AND (
-            CAST(:schoolsStr AS VARCHAR) IS NULL 
-            OR CAST(:schoolsStr AS VARCHAR) = '' 
+            CAST(:schoolsStr AS VARCHAR) IS NULL
+            OR CAST(:schoolsStr AS VARCHAR) = ''
             OR LOWER(s.school) = ANY(string_to_array(LOWER(CAST(:schoolsStr AS VARCHAR)), ','))
           )
           AND (
@@ -43,5 +46,22 @@ public interface SpringDataSpellRepository extends JpaRepository<SpellJpaEntity,
             @Param("afterId") UUID afterId,
             @Param("limit") int limit,
             @Param("ownerId") UUID ownerId
+    );
+
+    @Query("""
+            SELECT s FROM SpellJpaEntity s
+            WHERE s.tavernId IN :tavernIds
+              AND s.deletedAt IS NULL
+              AND (:moderationStatus IS NULL OR s.moderationStatus = :moderationStatus)
+              AND (:moduleTag = '' OR s.moduleTag = :moduleTag)
+              AND (:q = '' OR LOWER(s.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(s.nameEn) LIKE LOWER(CONCAT('%', :q, '%')))
+            ORDER BY s.name ASC, s.id ASC
+            """)
+    List<SpellJpaEntity> findTavernSpells(
+            @Param("tavernIds") List<UUID> tavernIds,
+            @Param("moderationStatus") ModerationStatus moderationStatus,
+            @Param("moduleTag") String moduleTag,
+            @Param("q") String q,
+            Pageable pageable
     );
 }

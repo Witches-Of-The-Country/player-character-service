@@ -6,6 +6,8 @@ import com.dungeoneer.playerCharacter.application.dto.CombatStateDto;
 import com.dungeoneer.playerCharacter.application.port.in.ManageStatusEffectsUseCase;
 import com.dungeoneer.playerCharacter.domain.exception.CharacterNotFoundException;
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
+import com.dungeoneer.tavern.application.service.TavernHomebrewAuthorizationHelper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,15 +24,27 @@ public class StatusEffectService implements ManageStatusEffectsUseCase {
     private final SpringDataPlayerCharacterRepository characterRepository;
     private final SpringDataStatusEffectRepository statusEffectRepository;
     private final SpringDataCharacterStatusEffectRepository characterStatusEffectRepository;
+    private final TavernHomebrewAuthorizationHelper tavernAuth;
+
+    @Autowired
+    public StatusEffectService(
+            SpringDataPlayerCharacterRepository characterRepository,
+            SpringDataStatusEffectRepository statusEffectRepository,
+            SpringDataCharacterStatusEffectRepository characterStatusEffectRepository,
+            TavernHomebrewAuthorizationHelper tavernAuth
+    ) {
+        this.characterRepository = characterRepository;
+        this.statusEffectRepository = statusEffectRepository;
+        this.characterStatusEffectRepository = characterStatusEffectRepository;
+        this.tavernAuth = tavernAuth;
+    }
 
     public StatusEffectService(
             SpringDataPlayerCharacterRepository characterRepository,
             SpringDataStatusEffectRepository statusEffectRepository,
             SpringDataCharacterStatusEffectRepository characterStatusEffectRepository
     ) {
-        this.characterRepository = characterRepository;
-        this.statusEffectRepository = statusEffectRepository;
-        this.characterStatusEffectRepository = characterStatusEffectRepository;
+        this(characterRepository, statusEffectRepository, characterStatusEffectRepository, null);
     }
 
     @Override
@@ -39,6 +53,8 @@ public class StatusEffectService implements ManageStatusEffectsUseCase {
         PlayerCharacterJpaEntity character = requireOwnedCharacter(characterId, userId);
         StatusEffectJpaEntity effect = statusEffectRepository.findById(command.statusEffectId())
                 .orElseThrow(() -> new CharacterValidationException("StatusEffect not found: " + command.statusEffectId()));
+        boolean isHomebrew = "HOMEBREW".equalsIgnoreCase(effect.getRuleset()) || "HOMEBREW".equalsIgnoreCase(effect.getSource());
+        HomebrewAttachmentGuard.validateFields(effect.getTavernId(), userId, isHomebrew, effect.getModerationStatus(), effect.getDeletedAt(), tavernAuth);
 
         CharacterStatusEffectJpaEntity entity = new CharacterStatusEffectJpaEntity();
         entity.setCharacterId(characterId);

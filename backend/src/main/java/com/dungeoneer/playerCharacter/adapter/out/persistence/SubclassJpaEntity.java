@@ -4,6 +4,7 @@ import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.SpellPreparationType;
 import com.dungeoneer.playerCharacter.domain.model.SpellcastingType;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -60,6 +61,19 @@ public class SubclassJpaEntity {
     @Column(name = "spell_preparation_type", length = 20)
     private SpellPreparationType spellPreparationType;
 
+    @Column(name = "tavern_id")
+    private UUID tavernId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 30)
+    private ModerationStatus moderationStatus;
+
+    @Column(name = "module_tag", length = 80)
+    private String moduleTag;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -114,7 +128,7 @@ public class SubclassJpaEntity {
     }
 
     public static SubclassJpaEntity fromDomain(Subclass subclass) {
-        return new SubclassJpaEntity(
+        SubclassJpaEntity entity = new SubclassJpaEntity(
                 subclass.getId(),
                 subclass.getArchetypeId(),
                 subclass.getRuleset(),
@@ -128,6 +142,11 @@ public class SubclassJpaEntity {
                 subclass.getSpellcastingAbility(),
                 subclass.getSpellPreparationType()
         );
+        entity.setTavernId(subclass.getTavernId());
+        entity.setModerationStatus(subclass.getModerationStatus());
+        entity.setModuleTag(subclass.getModuleTag());
+        entity.setDeletedAt(subclass.getDeletedAt());
+        return entity;
     }
 
     public Subclass toDomain() {
@@ -143,7 +162,11 @@ public class SubclassJpaEntity {
                 this.ownerId,
                 this.spellcastingType,
                 this.spellcastingAbility,
-                this.spellPreparationType
+                this.spellPreparationType,
+                this.tavernId,
+                this.moderationStatus,
+                this.moduleTag,
+                this.deletedAt
         );
     }
 
@@ -181,6 +204,38 @@ public class SubclassJpaEntity {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    public void setTavernId(UUID tavernId) {
+        this.tavernId = tavernId;
+    }
+
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(ModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    public void setModuleTag(String moduleTag) {
+        this.moduleTag = moduleTag;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public Instant getCreatedAt() {

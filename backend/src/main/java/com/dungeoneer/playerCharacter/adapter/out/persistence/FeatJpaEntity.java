@@ -7,6 +7,7 @@ import com.dungeoneer.playerCharacter.domain.model.FeatType;
 import com.dungeoneer.playerCharacter.domain.model.MechanicalEffects;
 import com.dungeoneer.playerCharacter.domain.model.RestType;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -78,6 +79,19 @@ public class FeatJpaEntity {
     @Column(name = "owner_id")
     private UUID ownerId;
 
+    @Column(name = "tavern_id")
+    private UUID tavernId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 30)
+    private ModerationStatus moderationStatus;
+
+    @Column(name = "module_tag", length = 80)
+    private String moduleTag;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -117,7 +131,7 @@ public class FeatJpaEntity {
 
     public static FeatJpaEntity fromDomain(Feat feat) {
         String json = serializeEffects(feat.getMechanicalEffects());
-        return new FeatJpaEntity(
+        FeatJpaEntity entity = new FeatJpaEntity(
                 feat.getId(),
                 feat.getRuleset(),
                 feat.getSlug(),
@@ -130,6 +144,11 @@ public class FeatJpaEntity {
                 feat.getSource(),
                 feat.getOwnerId()
         );
+        entity.setTavernId(feat.getTavernId());
+        entity.setModerationStatus(feat.getModerationStatus());
+        entity.setModuleTag(feat.getModuleTag());
+        entity.setDeletedAt(feat.getDeletedAt());
+        return entity;
     }
 
     public Feat toDomain() {
@@ -145,7 +164,11 @@ public class FeatJpaEntity {
                 this.source,
                 this.ownerId,
                 this.featType,
-                effects
+                effects,
+                this.tavernId,
+                this.moderationStatus,
+                this.moduleTag,
+                this.deletedAt
         );
     }
 
@@ -262,6 +285,38 @@ public class FeatJpaEntity {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    public void setTavernId(UUID tavernId) {
+        this.tavernId = tavernId;
+    }
+
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(ModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    public void setModuleTag(String moduleTag) {
+        this.moduleTag = moduleTag;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public Instant getCreatedAt() {

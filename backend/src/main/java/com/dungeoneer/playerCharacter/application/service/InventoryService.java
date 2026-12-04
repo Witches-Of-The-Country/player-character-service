@@ -6,6 +6,8 @@ import com.dungeoneer.playerCharacter.application.port.in.UseConsumableUseCase;
 import com.dungeoneer.playerCharacter.application.port.out.PlayerCharacterRepositoryPort;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.model.*;
+import com.dungeoneer.tavern.application.service.TavernHomebrewAuthorizationHelper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,20 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
     private final PlayerCharacterRepositoryPort characterRepository;
     private final ReferenceDataRepository referenceDataRepository;
     private final CharacterSheetHydrator sheetHydrator;
+    private TavernHomebrewAuthorizationHelper tavernAuth;
+
+    @Autowired
+    public InventoryService(
+            PlayerCharacterRepositoryPort characterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator sheetHydrator,
+            TavernHomebrewAuthorizationHelper tavernAuth
+    ) {
+        this.characterRepository = characterRepository;
+        this.referenceDataRepository = referenceDataRepository;
+        this.sheetHydrator = sheetHydrator;
+        this.tavernAuth = tavernAuth;
+    }
 
     public InventoryService(
             PlayerCharacterRepositoryPort characterRepository,
@@ -38,6 +54,7 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         PlayerCharacter character = getCharacter(characterId, userId);
         Item item = referenceDataRepository.findItemById(command.itemId())
                 .orElseThrow(() -> new IllegalArgumentException("Item not found: " + command.itemId()));
+        HomebrewAttachmentGuard.validate(item, userId, tavernAuth);
 
         if (Boolean.TRUE.equals(command.purchaseWithCurrency())) {
             CurrencyPouch costPouch = CurrencyPouch.parseCostString(item.getCost());

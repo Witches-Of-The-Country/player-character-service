@@ -2,13 +2,16 @@ package com.dungeoneer.playerCharacter.domain.model;
 
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-public class Archetype {
+public class Archetype implements HomebrewGoverned {
 
     private final UUID id;
     private final String name;
@@ -24,6 +27,10 @@ public class Archetype {
     private final UUID ownerId;
     private final int subclassLevel;
     private final SpellPreparationType spellPreparationType;
+    private final UUID tavernId;
+    private final ModerationStatus moderationStatus;
+    private final String moduleTag;
+    private final Instant deletedAt;
 
     public Archetype(
             UUID id,
@@ -39,7 +46,11 @@ public class Archetype {
             String source,
             UUID ownerId,
             int subclassLevel,
-            SpellPreparationType spellPreparationType
+            SpellPreparationType spellPreparationType,
+            UUID tavernId,
+            ModerationStatus moderationStatus,
+            String moduleTag,
+            Instant deletedAt
     ) {
         if (id == null) {
             throw new CharacterValidationException("Archetype id cannot be null");
@@ -86,6 +97,31 @@ public class Archetype {
         this.ownerId = ownerId;
         this.subclassLevel = subclassLevel;
         this.spellPreparationType = spellPreparationType != null ? spellPreparationType : SpellPreparationType.NONE;
+        this.tavernId = tavernId;
+        this.moderationStatus = moderationStatus;
+        this.moduleTag = moduleTag;
+        this.deletedAt = deletedAt;
+    }
+
+    public Archetype(
+            UUID id,
+            String name,
+            HitDiceEnum hitDice,
+            String primaryAbility,
+            List<String> savingThrowProficiencies,
+            List<String> armorProficiencies,
+            List<String> weaponProficiencies,
+            SpellcastingType spellcastingType,
+            String spellcastingAbility,
+            Ruleset ruleset,
+            String source,
+            UUID ownerId,
+            int subclassLevel,
+            SpellPreparationType spellPreparationType
+    ) {
+        this(id, name, hitDice, primaryAbility, savingThrowProficiencies, armorProficiencies, weaponProficiencies,
+                spellcastingType, spellcastingAbility, ruleset, source, ownerId, subclassLevel, spellPreparationType,
+                null, null, null, null);
     }
 
     public Archetype(
@@ -228,5 +264,25 @@ public class Archetype {
 
     public SpellPreparationType getSpellPreparationType() {
         return spellPreparationType;
+    }
+
+    @Override
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    @Override
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    @Override
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    @Override
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 }

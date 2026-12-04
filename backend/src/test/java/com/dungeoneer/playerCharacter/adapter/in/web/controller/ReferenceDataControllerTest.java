@@ -3,14 +3,11 @@ package com.dungeoneer.playerCharacter.adapter.in.web.controller;
 import com.dungeoneer.core.config.SecurityConfig;
 import com.dungeoneer.core.web.GlobalExceptionHandler;
 import com.dungeoneer.playerCharacter.application.dto.ArchetypeDto;
-import com.dungeoneer.playerCharacter.application.dto.BackgroundDto;
 import com.dungeoneer.playerCharacter.application.dto.CursorPageResponse;
 import com.dungeoneer.playerCharacter.application.dto.FeatDto;
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
-import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
 import com.dungeoneer.playerCharacter.application.port.in.GetReferenceDataUseCase;
-import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
 import com.dungeoneer.playerCharacter.domain.model.FeatType;
 import com.dungeoneer.playerCharacter.domain.model.MechanicalEffects;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
@@ -33,7 +30,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ReferenceDataController.class)
@@ -45,9 +41,6 @@ class ReferenceDataControllerTest {
 
     @MockitoBean
     private GetReferenceDataUseCase getReferenceDataUseCase;
-
-    @MockitoBean
-    private com.dungeoneer.playerCharacter.application.port.in.CreateHomebrewUseCase createHomebrewUseCase;
 
     @Test
     @DisplayName("GET /api/reference/classes returns 200 OK and list of archetypes")
@@ -192,112 +185,11 @@ class ReferenceDataControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/reference/items with mechanicalProperties returns 201 Created")
-    void shouldCreateHomebrewItemWithMechanicalProperties() throws Exception {
-        UUID userId = UUID.randomUUID();
-        UUID itemId = UUID.randomUUID();
-        ItemDto createdItem = new ItemDto(
-                itemId, "HOMEBREW", "espada-flamejante", "Flame Blade", "Espada Flamejante",
-                "WEAPON", "Espada Longa", "RARE", true, "1500 po", "1.5 kg", "Espada em chamas", "HOMEBREW"
-        );
-
-        when(createHomebrewUseCase.createItem(eq(userId), any())).thenReturn(createdItem);
-
-        String jsonPayload = """
-                {
-                    "name": "Espada Flamejante",
-                    "nameEn": "Flame Blade",
-                    "itemCategory": "WEAPON",
-                    "itemType": "Espada Longa",
-                    "rarity": "RARE",
-                    "attunement": true,
-                    "cost": "1500 po",
-                    "weight": "1.5 kg",
-                    "description": "Espada em chamas",
-                    "mechanicalProperties": {
-                        "type": "WEAPON",
-                        "damageRolls": [
-                            {"diceFormula": "1d8", "damageType": "SLASHING"}
-                        ],
-                        "versatileDice": "1d10",
-                        "magicBonus": 1,
-                        "properties": ["VERSATILE"]
-                    }
-                }
-                """;
-
-        mockMvc.perform(post("/api/reference/items")
-                        .header("X-User-Id", userId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonPayload))
-                .andExpect(status().isCreated())
-                .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("/api/reference/items/" + itemId)))
-                .andExpect(jsonPath("$.name").value("Espada Flamejante"))
-                .andExpect(jsonPath("$.itemCategory").value("WEAPON"));
-
-        verify(createHomebrewUseCase).createItem(eq(userId), any());
-    }
-
-    @Test
-    @DisplayName("PUT /api/reference/items/{id} returns 200 OK on valid update")
-    void shouldUpdateHomebrewItem() throws Exception {
-        UUID userId = UUID.randomUUID();
-        UUID itemId = UUID.randomUUID();
-        ItemDto updatedItem = new ItemDto(
-                itemId, "HOMEBREW", "espada-flamejante", "Flame Blade", "Espada Flamejante +1",
-                "WEAPON", "Espada Longa", "VERY_RARE", true, "5000 po", "1.5 kg", "Espada em chamas azuis", "HOMEBREW"
-        );
-
-        when(createHomebrewUseCase.updateItem(eq(itemId), eq(userId), any())).thenReturn(updatedItem);
-
-        String jsonPayload = """
-                {
-                    "name": "Espada Flamejante +1",
-                    "nameEn": "Flame Blade",
-                    "itemCategory": "WEAPON",
-                    "itemType": "Espada Longa",
-                    "rarity": "VERY_RARE",
-                    "attunement": true,
-                    "cost": "5000 po",
-                    "weight": "1.5 kg",
-                    "description": "Espada em chamas azuis"
-                }
-                """;
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/reference/items/" + itemId)
-                        .header("X-User-Id", userId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonPayload))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Espada Flamejante +1"))
-                .andExpect(jsonPath("$.rarity").value("VERY_RARE"));
-
-        verify(createHomebrewUseCase).updateItem(eq(itemId), eq(userId), any());
-    }
-
-    @Test
-    @DisplayName("PUT /api/reference/items/{id} returns 422 Unprocessable Entity when update violates ruleset immutability")
-    void shouldReturnBadRequestWhenUpdatingOfficialItem() throws Exception {
-        UUID userId = UUID.randomUUID();
-        UUID itemId = UUID.randomUUID();
-
-        when(createHomebrewUseCase.updateItem(eq(itemId), eq(userId), any()))
-                .thenThrow(new CharacterValidationException("Official SRD items cannot be modified"));
-
-        String jsonPayload = """
-                {
-                    "name": "Espada Modificada",
-                    "itemCategory": "WEAPON",
-                    "itemType": "Espada Longa",
-                    "description": "Tentativa de modificar item oficial"
-                }
-                """;
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/reference/items/" + itemId)
-                        .header("X-User-Id", userId.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(jsonPayload))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.detail").value("Official SRD items cannot be modified"));
+    @DisplayName("TE-01: GET /api/reference/spells?ruleset=HOMEBREW returns 400 Bad Request")
+    void shouldRejectHomebrewRulesetOnOfficialEncyclopedia() throws Exception {
+        mockMvc.perform(get("/api/reference/spells")
+                        .param("ruleset", "HOMEBREW")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 }

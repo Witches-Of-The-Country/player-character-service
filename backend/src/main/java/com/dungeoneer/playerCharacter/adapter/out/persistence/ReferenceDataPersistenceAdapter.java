@@ -11,7 +11,10 @@ import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.Lineage;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Spell;
+import com.dungeoneer.playerCharacter.domain.model.StatusEffect;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 
@@ -270,6 +273,10 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         entity.setDescription(spell.getDescription());
         entity.setSource(spell.getSource());
         entity.setOwnerId(spell.getOwnerId());
+        entity.setTavernId(spell.getTavernId());
+        entity.setModerationStatus(spell.getModerationStatus());
+        entity.setModuleTag(spell.getModuleTag());
+        entity.setDeletedAt(spell.getDeletedAt());
         entity.setMechanicalProperties(SpellJpaEntity.serializeMechanics(spell.getMechanics()));
 
         SpellJpaEntity saved = spellRepository.save(entity);
@@ -431,5 +438,96 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
             featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
         }
         return result;
+    }
+
+    @Override
+    public Optional<StatusEffect> findStatusEffectById(UUID id) {
+        return statusEffectRepository.findById(id).map(this::toStatusEffectDomain);
+    }
+
+    @Override
+    public StatusEffect saveStatusEffect(StatusEffect se) {
+        StatusEffectJpaEntity entity = new StatusEffectJpaEntity();
+        entity.setId(se.id());
+        entity.setRuleset(se.ruleset());
+        entity.setSlug(se.slug());
+        entity.setNameEn(se.nameEn());
+        entity.setName(se.name());
+        entity.setDescription(se.description());
+        entity.setSkipsTurn(se.skipsTurn());
+        entity.setBlocksActions(se.blocksActions());
+        entity.setBlocksReactions(se.blocksReactions());
+        entity.setBlocksMovement(se.blocksMovement());
+        entity.setBreaksConcentration(se.breaksConcentration());
+        entity.setModifiers(se.modifiers());
+        entity.setSource(se.source());
+        entity.setOwnerId(se.ownerId());
+        entity.setTavernId(se.tavernId());
+        entity.setModerationStatus(se.moderationStatus());
+        entity.setModuleTag(se.moduleTag());
+        entity.setDeletedAt(se.deletedAt());
+        return toStatusEffectDomain(statusEffectRepository.save(entity));
+    }
+
+    @Override
+    public List<Spell> findTavernSpells(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return spellRepository.findTavernSpells(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(SpellJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Feat> findTavernFeats(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return featRepository.findTavernFeats(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(FeatJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Item> findTavernItems(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return itemRepository.findTavernItems(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(ItemJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Archetype> findTavernArchetypes(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return archetypeRepository.findTavernArchetypes(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(ArchetypeJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Subclass> findTavernSubclasses(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return subclassRepository.findTavernSubclasses(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(SubclassJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Lineage> findTavernLineages(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return lineageRepository.findTavernLineages(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(LineageJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<StatusEffect> findTavernStatusEffects(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return statusEffectRepository.findTavernStatusEffects(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(this::toStatusEffectDomain).toList();
+    }
+
+    private StatusEffect toStatusEffectDomain(StatusEffectJpaEntity e) {
+        return new StatusEffect(
+                e.getId(), e.getRuleset(), e.getSlug(), e.getNameEn(), e.getName(), e.getDescription(),
+                e.isSkipsTurn(), e.isBlocksActions(), e.isBlocksReactions(), e.isBlocksMovement(),
+                e.isBreaksConcentration(), e.getModifiers(), e.getSource(), e.getOwnerId(),
+                e.getTavernId(), e.getModerationStatus(), e.getModuleTag(), e.getDeletedAt()
+        );
+    }
+
+    private static String normalizeBlank(String s) {
+        return (s == null || s.isBlank()) ? "" : s.trim();
     }
 }

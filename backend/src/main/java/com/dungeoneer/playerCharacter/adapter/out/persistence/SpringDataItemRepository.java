@@ -1,5 +1,7 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,8 +13,9 @@ public interface SpringDataItemRepository extends JpaRepository<ItemJpaEntity, U
 
     @Query(value = """
         SELECT * FROM player_character.items i
-        WHERE (CAST(:ruleset AS VARCHAR) IS NULL OR i.ruleset = CAST(:ruleset AS VARCHAR))
-          AND (i.owner_id IS NULL OR CAST(:ownerId AS UUID) IS NULL OR i.owner_id = CAST(:ownerId AS UUID))
+        WHERE i.ruleset IN ('SRD_2014', 'SRD_2024')
+          AND i.deleted_at IS NULL
+          AND (CAST(:ruleset AS VARCHAR) IS NULL OR i.ruleset = CAST(:ruleset AS VARCHAR))
           AND (
             CAST(:categoriesStr AS VARCHAR) IS NULL
             OR CAST(:categoriesStr AS VARCHAR) = ''
@@ -64,5 +67,22 @@ public interface SpringDataItemRepository extends JpaRepository<ItemJpaEntity, U
             @Param("afterId") UUID afterId,
             @Param("limit") int limit,
             @Param("ownerId") UUID ownerId
+    );
+
+    @Query("""
+            SELECT i FROM ItemJpaEntity i
+            WHERE i.tavernId IN :tavernIds
+              AND i.deletedAt IS NULL
+              AND (:moderationStatus IS NULL OR i.moderationStatus = :moderationStatus)
+              AND (:moduleTag = '' OR i.moduleTag = :moduleTag)
+              AND (:q = '' OR LOWER(i.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(i.nameEn) LIKE LOWER(CONCAT('%', :q, '%')))
+            ORDER BY i.name ASC, i.id ASC
+            """)
+    List<ItemJpaEntity> findTavernItems(
+            @Param("tavernIds") List<UUID> tavernIds,
+            @Param("moderationStatus") ModerationStatus moderationStatus,
+            @Param("moduleTag") String moduleTag,
+            @Param("q") String q,
+            Pageable pageable
     );
 }

@@ -12,6 +12,7 @@ import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationExcept
 import com.dungeoneer.playerCharacter.domain.exception.InvalidRollTokenException;
 import com.dungeoneer.playerCharacter.domain.exception.RollConflictException;
 import com.dungeoneer.playerCharacter.domain.model.*;
+import com.dungeoneer.tavern.application.service.TavernHomebrewAuthorizationHelper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +29,21 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
     private final HpRollRepositoryPort hpRollRepository;
     private final SpellSlotSyncService spellSlotSyncService;
 
+    private TavernHomebrewAuthorizationHelper tavernAuth;
+
     @Autowired
+    public LevelUpService(
+            PlayerCharacterRepositoryPort characterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator sheetHydrator,
+            HpRollRepositoryPort hpRollRepository,
+            SpellSlotSyncService spellSlotSyncService,
+            TavernHomebrewAuthorizationHelper tavernAuth
+    ) {
+        this(characterRepository, referenceDataRepository, sheetHydrator, hpRollRepository, spellSlotSyncService);
+        this.tavernAuth = tavernAuth;
+    }
+
     public LevelUpService(
             PlayerCharacterRepositoryPort characterRepository,
             ReferenceDataRepository referenceDataRepository,
@@ -79,6 +94,7 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
         // Verify archetype
         Archetype archetype = referenceDataRepository.findArchetypeById(command.archetypeId())
                 .orElseThrow(() -> new IllegalArgumentException("Archetype not found: " + command.archetypeId()));
+        HomebrewAttachmentGuard.validate(archetype, userId, tavernAuth);
 
         // Resolve class progression
         List<ClassProgression> progressions = new ArrayList<>(character.getClassProgressions());
@@ -129,6 +145,7 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
         if (command.selectedFeatId() != null) {
             selectedFeat = referenceDataRepository.findFeatById(command.selectedFeatId())
                     .orElseThrow(() -> new IllegalArgumentException("Selected feat not found: " + command.selectedFeatId()));
+            HomebrewAttachmentGuard.validate(selectedFeat, userId, tavernAuth);
             MechanicalEffects featEffects = selectedFeat.getMechanicalEffects();
             if (featEffects != null) {
                 // 1. Half-feat with choice of abilities (abilityBonusChoice)

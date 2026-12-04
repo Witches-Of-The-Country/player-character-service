@@ -1,6 +1,8 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,12 +12,19 @@ import java.util.UUID;
 
 public interface SpringDataArchetypeRepository extends JpaRepository<ArchetypeJpaEntity, UUID> {
 
-    List<ArchetypeJpaEntity> findByRuleset(Ruleset ruleset);
+    @Query("""
+            SELECT a FROM ArchetypeJpaEntity a
+            WHERE a.ruleset = :ruleset
+              AND a.ruleset <> com.dungeoneer.playerCharacter.domain.model.Ruleset.HOMEBREW
+              AND a.deletedAt IS NULL
+            """)
+    List<ArchetypeJpaEntity> findByRuleset(@Param("ruleset") Ruleset ruleset);
 
     @Query(value = """
         SELECT * FROM player_character.archetypes a
-        WHERE (CAST(:ruleset AS VARCHAR) IS NULL OR a.ruleset = CAST(:ruleset AS VARCHAR))
-          AND (a.owner_id IS NULL OR (CAST(:ownerId AS UUID) IS NOT NULL AND a.owner_id = CAST(:ownerId AS UUID)))
+        WHERE a.ruleset IN ('SRD_2014', 'SRD_2024')
+          AND a.deleted_at IS NULL
+          AND (CAST(:ruleset AS VARCHAR) IS NULL OR a.ruleset = CAST(:ruleset AS VARCHAR))
           AND (
             CAST(:q AS VARCHAR) IS NULL
             OR TRIM(CAST(:q AS VARCHAR)) = ''
@@ -34,5 +43,22 @@ public interface SpringDataArchetypeRepository extends JpaRepository<ArchetypeJp
             @Param("afterId") UUID afterId,
             @Param("limit") int limit,
             @Param("ownerId") UUID ownerId
+    );
+
+    @Query("""
+            SELECT a FROM ArchetypeJpaEntity a
+            WHERE a.tavernId IN :tavernIds
+              AND a.deletedAt IS NULL
+              AND (:moderationStatus IS NULL OR a.moderationStatus = :moderationStatus)
+              AND (:moduleTag = '' OR a.moduleTag = :moduleTag)
+              AND (:q = '' OR LOWER(a.name) LIKE LOWER(CONCAT('%', :q, '%')))
+            ORDER BY a.name ASC, a.id ASC
+            """)
+    List<ArchetypeJpaEntity> findTavernArchetypes(
+            @Param("tavernIds") List<UUID> tavernIds,
+            @Param("moderationStatus") ModerationStatus moderationStatus,
+            @Param("moduleTag") String moduleTag,
+            @Param("q") String q,
+            Pageable pageable
     );
 }
