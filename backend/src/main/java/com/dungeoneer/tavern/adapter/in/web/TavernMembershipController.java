@@ -89,7 +89,7 @@ public class TavernMembershipController {
     }
 
     @PostMapping("/{memberId}/promote")
-    @Operation(summary = "Promote an APPROVED DRUNKARD to WAITER (BARKEEPER or WAITER)")
+    @Operation(summary = "Promote an APPROVED DRUNKARD to WAITER (BARKEEPER only)")
     public ResponseEntity<TavernMemberResponse> promoteToWaiter(
             @RequestHeader("X-User-Id") UUID userId,
             @PathVariable UUID tavernId,
@@ -100,7 +100,7 @@ public class TavernMembershipController {
     }
 
     @PostMapping("/{memberId}/demote")
-    @Operation(summary = "Demote an APPROVED WAITER to DRUNKARD (BARKEEPER or WAITER)")
+    @Operation(summary = "Demote an APPROVED WAITER to DRUNKARD (BARKEEPER only)")
     public ResponseEntity<TavernMemberResponse> demoteToDrunkard(
             @RequestHeader("X-User-Id") UUID userId,
             @PathVariable UUID tavernId,

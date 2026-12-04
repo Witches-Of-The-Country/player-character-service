@@ -64,6 +64,18 @@ public class TavernMembershipService implements ManageTavernMembershipUseCase {
     }
 
     @Override
+    public TavernMemberResult requestJoinByInviteCode(UUID actorUserId, String inviteCode) {
+        if (inviteCode == null || inviteCode.isBlank()) {
+            throw new InvalidInviteCodeException("Invite code is required");
+        }
+        String trimmedCode = inviteCode.trim();
+        Tavern tavern = tavernRepository.findByInviteCode(trimmedCode)
+                .filter(t -> !t.isDeleted())
+                .orElseThrow(() -> new InvalidInviteCodeException("Invalid invite code"));
+        return requestJoin(actorUserId, tavern.getId(), new JoinTavernCommand(trimmedCode));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<TavernMemberResult> listMembers(UUID actorUserId, UUID tavernId) {
         requireActiveTavern(tavernId);
@@ -115,7 +127,7 @@ public class TavernMembershipService implements ManageTavernMembershipUseCase {
     @Override
     public TavernMemberResult promoteToWaiter(UUID actorUserId, UUID tavernId, UUID memberId) {
         requireActiveTavern(tavernId);
-        requireManager(tavernId, actorUserId);
+        requireBarkeeper(tavernId, actorUserId);
         TavernMember target = requireMemberInTavern(tavernId, memberId);
 
         if (target.getUserId().equals(actorUserId)) {
@@ -129,7 +141,7 @@ public class TavernMembershipService implements ManageTavernMembershipUseCase {
     @Override
     public TavernMemberResult demoteToDrunkard(UUID actorUserId, UUID tavernId, UUID memberId) {
         requireActiveTavern(tavernId);
-        requireManager(tavernId, actorUserId);
+        requireBarkeeper(tavernId, actorUserId);
         TavernMember target = requireMemberInTavern(tavernId, memberId);
 
         if (target.isBarkeeper()) {
@@ -176,6 +188,12 @@ public class TavernMembershipService implements ManageTavernMembershipUseCase {
         return memberRepository.findByTavernIdAndUserId(tavernId, userId)
                 .filter(TavernMember::canManageTavern)
                 .orElseThrow(() -> new TavernAccessDeniedException("Only Barkeeper or Waiter can manage members"));
+    }
+
+    private TavernMember requireBarkeeper(UUID tavernId, UUID userId) {
+        return memberRepository.findByTavernIdAndUserId(tavernId, userId)
+                .filter(m -> m.isApproved() && m.isBarkeeper())
+                .orElseThrow(() -> new TavernAccessDeniedException("Only the Barkeeper can promote or demote Waiters"));
     }
 
     private TavernMember requireMemberInTavern(UUID tavernId, UUID memberId) {

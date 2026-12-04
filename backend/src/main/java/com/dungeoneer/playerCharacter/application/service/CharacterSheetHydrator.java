@@ -23,6 +23,7 @@ import com.dungeoneer.playerCharacter.domain.model.DamageRoll;
 import com.dungeoneer.playerCharacter.domain.model.DamageType;
 import com.dungeoneer.playerCharacter.domain.model.EncumbranceProfile;
 import com.dungeoneer.playerCharacter.domain.model.EncumbranceStatus;
+import com.dungeoneer.playerCharacter.domain.model.ItemGrantedAction;
 import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
 import com.dungeoneer.playerCharacter.domain.model.FeatChargeCalculator;
@@ -315,7 +316,7 @@ public class CharacterSheetHydrator {
                         }
                     }
                 } else if (item.getMechanicalProperties() instanceof WeaponMechanics wep) {
-                    equippedWeapons.add(new WeaponItemEntry(item, wep));
+                    equippedWeapons.add(new WeaponItemEntry(charItem, item, wep));
                 } else if (item.getMechanicalProperties() instanceof WondrousMechanics wond) {
                     boolean isActive = !item.isAttunement() || charItem.isAttuned();
                     if (isActive) {
@@ -368,6 +369,35 @@ public class CharacterSheetHydrator {
 
         for (WeaponItemEntry wepEntry : equippedWeapons) {
             actions.add(buildWeaponAction(character, effectiveScores, wepEntry.item(), wepEntry.mechanics()));
+            if (wepEntry.mechanics().actions() != null) {
+                for (ItemGrantedAction granted : wepEntry.mechanics().actions()) {
+                    String actionRange = (granted.range() != null && !granted.range().isBlank())
+                            ? granted.range()
+                            : wepEntry.mechanics().range();
+                    Integer effectiveAtk = granted.attackBonus();
+                    if (effectiveAtk == null && granted.attackRolls() != null && !granted.attackRolls().isEmpty()) {
+                        effectiveAtk = granted.attackRolls().get(0).attackBonus();
+                    }
+                    Integer currentCharges = granted.maxCharges() != null
+                            ? wepEntry.charItem().getChargeForAction(granted.name(), granted.maxCharges())
+                            : null;
+                    actions.add(new CharacterActionDto(
+                            wepEntry.item().getId(),
+                            granted.name(),
+                            granted.actionType(),
+                            "ITEM_ACTION",
+                            effectiveAtk,
+                            granted.damageRolls(),
+                            null,
+                            granted.description(),
+                            currentCharges,
+                            granted.maxCharges(),
+                            actionRange,
+                            granted.statusEffects(),
+                            granted.attackRolls()
+                    ));
+                }
+            }
         }
 
         Map<String, Integer> savingThrows = calculateSavingThrows(character, effectiveScores, archetype, passiveSaveBonus);
@@ -562,7 +592,7 @@ public class CharacterSheetHydrator {
         );
     }
 
-    private record WeaponItemEntry(Item item, WeaponMechanics mechanics) {
+    private record WeaponItemEntry(CharacterItem charItem, Item item, WeaponMechanics mechanics) {
     }
 
     private static CharacterActionDto buildWeaponAction(PlayerCharacter character, AbilityScores effectiveScores, Item item, WeaponMechanics wep) {
@@ -607,7 +637,9 @@ public class CharacterSheetHydrator {
                 adjustedVersatile,
                 item.getDescription(),
                 null,
-                null
+                null,
+                wep.range(),
+                Collections.emptyList()
         );
     }
 

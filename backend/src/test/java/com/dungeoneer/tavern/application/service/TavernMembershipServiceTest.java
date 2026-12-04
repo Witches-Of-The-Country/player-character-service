@@ -147,9 +147,15 @@ class TavernMembershipServiceTest {
         TavernMemberResult promoted = membershipService.promoteToWaiter(ownerId, pub.getId(), waiter.getId());
         assertThat(promoted.role()).isEqualTo(TavernRole.WAITER);
 
-        // Waiter cannot remove Barkeeper
+        // Waiter cannot promote Drunkard or demote another Waiter
         when(memberRepository.findByTavernIdAndUserId(pub.getId(), waiterId)).thenReturn(Optional.of(waiter));
         when(memberRepository.findById(barkeeper.getId())).thenReturn(Optional.of(barkeeper));
+        assertThatThrownBy(() -> membershipService.promoteToWaiter(waiterId, pub.getId(), drunkard.getId()))
+                .isInstanceOf(TavernAccessDeniedException.class);
+        assertThatThrownBy(() -> membershipService.demoteToDrunkard(waiterId, pub.getId(), waiter.getId()))
+                .isInstanceOf(TavernAccessDeniedException.class);
+
+        // Waiter cannot remove Barkeeper
         assertThatThrownBy(() -> membershipService.removeMember(waiterId, pub.getId(), barkeeper.getId()))
                 .isInstanceOf(TavernAccessDeniedException.class);
 

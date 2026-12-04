@@ -12,9 +12,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -44,6 +48,10 @@ public class CharacterItemJpaEntity {
 
     @Column(name = "is_attuned", nullable = false)
     private boolean isAttuned = false;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "action_charges", columnDefinition = "jsonb", nullable = false)
+    private Map<String, Integer> actionCharges = new HashMap<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -86,7 +94,7 @@ public class CharacterItemJpaEntity {
     }
 
     public static CharacterItemJpaEntity fromDomain(CharacterItem item, PlayerCharacterJpaEntity character) {
-        return new CharacterItemJpaEntity(
+        CharacterItemJpaEntity entity = new CharacterItemJpaEntity(
                 item.getId(),
                 character,
                 item.getItemId(),
@@ -95,6 +103,8 @@ public class CharacterItemJpaEntity {
                 item.getEquippedSlot(),
                 item.isAttuned()
         );
+        entity.setActionCharges(item.getActionCharges());
+        return entity;
     }
 
     public CharacterItem toDomain() {
@@ -105,7 +115,8 @@ public class CharacterItemJpaEntity {
                 this.quantity,
                 this.isEquipped,
                 this.isAttuned,
-                this.equippedSlot
+                this.equippedSlot,
+                this.actionCharges
         );
     }
 
@@ -158,6 +169,14 @@ public class CharacterItemJpaEntity {
 
     public void setAttuned(boolean attuned) {
         isAttuned = attuned;
+    }
+
+    public Map<String, Integer> getActionCharges() {
+        return actionCharges;
+    }
+
+    public void setActionCharges(Map<String, Integer> actionCharges) {
+        this.actionCharges = actionCharges != null ? new HashMap<>(actionCharges) : new HashMap<>();
     }
 
     public Instant getCreatedAt() {

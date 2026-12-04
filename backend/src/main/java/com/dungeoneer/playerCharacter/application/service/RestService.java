@@ -13,18 +13,23 @@ import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationExcept
 import com.dungeoneer.playerCharacter.domain.exception.RestValidationException;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.CharacterFeat;
+import com.dungeoneer.playerCharacter.domain.model.CharacterItem;
 import com.dungeoneer.playerCharacter.domain.model.ClassProgression;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
 import com.dungeoneer.playerCharacter.domain.model.FeatChargeCalculator;
+import com.dungeoneer.playerCharacter.domain.model.Item;
+import com.dungeoneer.playerCharacter.domain.model.ItemGrantedAction;
 import com.dungeoneer.playerCharacter.domain.model.MechanicalEffects;
 import com.dungeoneer.playerCharacter.domain.model.PlayerCharacter;
 import com.dungeoneer.playerCharacter.domain.model.RestType;
 import com.dungeoneer.playerCharacter.domain.model.RulesEngine;
+import com.dungeoneer.playerCharacter.domain.model.WeaponMechanics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,6 +143,7 @@ public class RestService implements RestUseCase {
 
             // 5. Restore spell slots & innate free casts (all restored on Long Rest)
             recoverSpellSlotsAndInnateCasts(characterId, RestType.LONG);
+            recoverItemActions(characterId, RestType.LONG);
 
         } else if (type == RestType.SHORT) {
             // Short Rest:
@@ -192,6 +198,7 @@ public class RestService implements RestUseCase {
 
             // Recover Pact Magic slots & SHORT_REST innate free casts
             recoverSpellSlotsAndInnateCasts(characterId, RestType.SHORT);
+            recoverItemActions(characterId, RestType.SHORT);
         }
 
         characterRepository.save(characterToSave);
@@ -320,6 +327,75 @@ public class RestService implements RestUseCase {
             }
         }
         return updatedFeats;
+    }
+
+    @Override
+    public CharacterSheetResult useItemAction(UUID characterId, UUID userId, UUID itemId, String actionName) {
+        getCharacter(characterId, userId);
+        if (actionName == null || actionName.isBlank()) {
+            throw new CharacterValidationException("Action name is required.");
+        }
+        String targetName = actionName.trim();
+        List<CharacterItem> items = characterRepository.findItemsByCharacterId(characterId);
+        CharacterItem targetCharItem = items.stream()
+                .filter(ci -> ci.isEquipped() && (ci.getItemId().equals(itemId) || ci.getId().equals(itemId)))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Equipped item not found: " + itemId));
+
+        Item itemDef = referenceDataRepository != null
+                ? referenceDataRepository.findItemById(targetCharItem.getItemId()).orElse(null)
+                : null;
+        if (itemDef == null || !(itemDef.getMechanicalProperties() instanceof WeaponMechanics wep)) {
+            throw new NoSuchElementException("Weapon mechanics not found for item: " + itemId);
+        }
+
+        ItemGrantedAction granted = wep.actions().stream()
+                .filter(a -> a.name().equalsIgnoreCase(targetName))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Item action not found: " + targetName));
+
+        if (granted.maxCharges() == null || granted.maxCharges() <= 0) {
+            throw new CharacterValidationException("Item action does not use charges: " + targetName);
+        }
+
+        CharacterItem updated = targetCharItem.consumeActionCharge(granted.name(), granted.maxCharges());
+        characterRepository.saveCharacterItem(updated);
+
+        PlayerCharacter fresh = getCharacter(characterId, userId);
+        return sheetHydrator.hydrate(fresh);
+    }
+
+    private void recoverItemActions(UUID characterId, RestType restType) {
+        if (referenceDataRepository == null) {
+            return;
+        }
+        List<CharacterItem> items = characterRepository.findItemsByCharacterId(characterId);
+        for (CharacterItem charItem : items) {
+            if (charItem.getActionCharges() == null || charItem.getActionCharges().isEmpty()) {
+                continue;
+            }
+            Item itemDef = referenceDataRepository.findItemById(charItem.getItemId()).orElse(null);
+            if (itemDef == null || !(itemDef.getMechanicalProperties() instanceof WeaponMechanics wep) || wep.actions().isEmpty()) {
+                continue;
+            }
+            Map<String, Integer> nextCharges = new HashMap<>(charItem.getActionCharges());
+            boolean changed = false;
+            for (ItemGrantedAction action : wep.actions()) {
+                if (action.maxCharges() == null || action.maxCharges() <= 0 || action.rechargeOn() == null) {
+                    continue;
+                }
+                String recharge = action.rechargeOn().trim().toUpperCase();
+                boolean shouldRecover = "SHORT_REST".equals(recharge)
+                        || (restType == RestType.LONG && "LONG_REST".equals(recharge));
+                if (shouldRecover && nextCharges.containsKey(action.name())) {
+                    nextCharges.put(action.name(), action.maxCharges());
+                    changed = true;
+                }
+            }
+            if (changed) {
+                characterRepository.saveCharacterItem(charItem.withActionCharges(nextCharges));
+            }
+        }
     }
 
     private PlayerCharacter getCharacter(UUID characterId, UUID userId) {

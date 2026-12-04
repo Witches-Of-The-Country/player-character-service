@@ -1,5 +1,6 @@
 package com.dungeoneer.tavern.adapter.in.web;
 
+import com.dungeoneer.tavern.application.port.in.ManageTavernMembershipUseCase;
 import com.dungeoneer.tavern.application.port.in.ManageTavernUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -29,10 +30,15 @@ import java.util.UUID;
 public class TavernController {
 
     private final ManageTavernUseCase manageTavernUseCase;
+    private final ManageTavernMembershipUseCase membershipUseCase;
     private final TavernWebMapper mapper;
 
-    public TavernController(ManageTavernUseCase manageTavernUseCase, TavernWebMapper mapper) {
+    public TavernController(
+            ManageTavernUseCase manageTavernUseCase,
+            ManageTavernMembershipUseCase membershipUseCase,
+            TavernWebMapper mapper) {
         this.manageTavernUseCase = manageTavernUseCase;
+        this.membershipUseCase = membershipUseCase;
         this.mapper = mapper;
     }
 
@@ -50,6 +56,23 @@ public class TavernController {
         Set<String> roles = mapper.parseRolesHeader(rolesHeader);
         TavernResponse response = mapper.toResponse(
                 manageTavernUseCase.createTavern(userId, roles, mapper.toCommand(request))
+        );
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/join")
+    @Operation(summary = "Request to join a Tavern using only an invite code")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Join request created (PENDING)"),
+            @ApiResponse(responseCode = "404", description = "Invalid invite code"),
+            @ApiResponse(responseCode = "409", description = "Membership or pending request already exists")
+    })
+    public ResponseEntity<TavernMemberResponse> joinByInviteCode(
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestBody JoinTavernRequest request) {
+        String code = request != null ? request.inviteCode() : null;
+        TavernMemberResponse response = mapper.toResponse(
+                membershipUseCase.requestJoinByInviteCode(userId, code)
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

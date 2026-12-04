@@ -2,7 +2,9 @@ package com.dungeoneer.tavern.adapter.in.web;
 
 import com.dungeoneer.core.config.SecurityConfig;
 import com.dungeoneer.core.web.GlobalExceptionHandler;
+import com.dungeoneer.tavern.application.dto.TavernMemberResult;
 import com.dungeoneer.tavern.application.dto.TavernResult;
+import com.dungeoneer.tavern.application.port.in.ManageTavernMembershipUseCase;
 import com.dungeoneer.tavern.application.port.in.ManageTavernUseCase;
 import com.dungeoneer.tavern.domain.exception.InvalidInviteCodeException;
 import com.dungeoneer.tavern.domain.exception.TavernAccessDeniedException;
@@ -48,6 +50,9 @@ class TavernControllerTest {
 
     @MockitoBean
     private ManageTavernUseCase manageTavernUseCase;
+
+    @MockitoBean
+    private ManageTavernMembershipUseCase membershipUseCase;
 
     @Test
     @DisplayName("POST /api/taverns returns 201 Created for DUNGEON_MASTER")
@@ -195,6 +200,36 @@ class TavernControllerTest {
 
         mockMvc.perform(delete("/api/taverns/{id}", "00000000-0000-0000-0000-000000000099")
                         .header("X-User-Id", barkeeperId.toString()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("POST /api/taverns/join joins by inviteCode only and returns 404 on invalid code")
+    void joinByInviteCode() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID tavernId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        Instant now = Instant.now();
+
+        when(membershipUseCase.requestJoinByInviteCode(userId, "VALID-CODE"))
+                .thenReturn(new TavernMemberResult(
+                        memberId, tavernId, userId, TavernRole.DRUNKARD, MembershipStatus.PENDING, now, now
+                ));
+        when(membershipUseCase.requestJoinByInviteCode(userId, "BAD-CODE"))
+                .thenThrow(new InvalidInviteCodeException("Invalid invite code"));
+
+        mockMvc.perform(post("/api/taverns/join")
+                        .header("X-User-Id", userId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\":\"VALID-CODE\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tavernId").value(tavernId.toString()))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+
+        mockMvc.perform(post("/api/taverns/join")
+                        .header("X-User-Id", userId.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\":\"BAD-CODE\"}"))
                 .andExpect(status().isNotFound());
     }
 }

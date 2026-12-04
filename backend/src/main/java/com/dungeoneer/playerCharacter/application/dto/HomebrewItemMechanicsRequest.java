@@ -7,6 +7,9 @@ import com.dungeoneer.playerCharacter.domain.model.ConsumableMechanics;
 import com.dungeoneer.playerCharacter.domain.model.DamageRoll;
 import com.dungeoneer.playerCharacter.domain.model.DamageType;
 import com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics;
+import com.dungeoneer.playerCharacter.domain.model.ItemActionStatusEffect;
+import com.dungeoneer.playerCharacter.domain.model.ItemAttackRoll;
+import com.dungeoneer.playerCharacter.domain.model.ItemGrantedAction;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 import com.dungeoneer.playerCharacter.domain.model.WeaponMechanics;
 import com.dungeoneer.playerCharacter.domain.model.WeaponProperty;
@@ -21,6 +24,8 @@ public record HomebrewItemMechanicsRequest(
         Integer magicBonus,
         List<String> properties,
         List<String> weaponProperties,
+        String range,
+        List<HomebrewItemActionRequest> actions,
         String armorCategory,
         Integer baseAc,
         Integer strengthRequirement,
@@ -43,7 +48,7 @@ public record HomebrewItemMechanicsRequest(
             String diceFormula,
             String effectDescription
     ) {
-        this(type, damageRolls, versatileDice, magicBonus, properties, null, armorCategory, baseAc, strengthRequirement, stealthDisadvantage, effectType, diceFormula, effectDescription);
+        this(type, damageRolls, versatileDice, magicBonus, properties, null, null, null, armorCategory, baseAc, strengthRequirement, stealthDisadvantage, effectType, diceFormula, effectDescription);
     }
     public ItemMechanics toDomain(String fallbackItemCategory) {
         String effectiveType = type;
@@ -96,11 +101,82 @@ public record HomebrewItemMechanicsRequest(
                         }
                     }
                     String normalizedVersatile = (versatileDice != null && !versatileDice.isBlank()) ? versatileDice.trim() : null;
+                    String normalizedRange = (range != null && !range.isBlank()) ? range.trim() : null;
+                    List<ItemGrantedAction> domainActions = new ArrayList<>();
+                    if (actions != null) {
+                        for (HomebrewItemActionRequest act : actions) {
+                            if (act != null && act.name() != null && !act.name().isBlank()) {
+                                List<DamageRoll> actRolls = new ArrayList<>();
+                                if (act.damageRolls() != null) {
+                                    for (HomebrewDamageRollRequest dr : act.damageRolls()) {
+                                        if (dr != null) {
+                                            String formula = dr.resolvedDiceFormula();
+                                            if (formula != null && !formula.isBlank()) {
+                                                DamageType dt = DamageType.SLASHING;
+                                                if (dr.damageType() != null && !dr.damageType().isBlank()) {
+                                                    try {
+                                                        dt = DamageType.valueOf(dr.damageType().trim().toUpperCase());
+                                                    } catch (Exception ignored) {
+                                                    }
+                                                }
+                                                actRolls.add(new DamageRoll(formula.trim(), dt, Boolean.TRUE.equals(dr.conditional()), dr.conditionNote()));
+                                            }
+                                        }
+                                    }
+                                }
+                                List<ItemActionStatusEffect> actEffects = new ArrayList<>();
+                                if (act.statusEffects() != null) {
+                                    for (var se : act.statusEffects()) {
+                                        if (se != null && ((se.statusEffectId() != null && !se.statusEffectId().isBlank()) || (se.statusEffectName() != null && !se.statusEffectName().isBlank()))) {
+                                            actEffects.add(new ItemActionStatusEffect(
+                                                    se.statusEffectId(),
+                                                    se.statusEffectName(),
+                                                    se.triggerType(),
+                                                    se.saveAbility(),
+                                                    se.durationRounds(),
+                                                    se.targetType()
+                                            ));
+                                        }
+                                    }
+                                }
+                                List<ItemAttackRoll> actAttackRolls = new ArrayList<>();
+                                if (act.attackRolls() != null) {
+                                    for (var ar : act.attackRolls()) {
+                                        if (ar != null) {
+                                            actAttackRolls.add(new ItemAttackRoll(
+                                                    ar.label(),
+                                                    ar.diceFormula(),
+                                                    ar.attackBonus()
+                                            ));
+                                        }
+                                    }
+                                }
+                                Integer effectiveAttackBonus = act.attackBonus();
+                                if (effectiveAttackBonus == null && !actAttackRolls.isEmpty()) {
+                                    effectiveAttackBonus = actAttackRolls.get(0).attackBonus();
+                                }
+                                domainActions.add(new ItemGrantedAction(
+                                        act.name(),
+                                        act.actionType(),
+                                        act.description(),
+                                        effectiveAttackBonus,
+                                        actRolls,
+                                        act.maxCharges(),
+                                        act.rechargeOn(),
+                                        actEffects,
+                                        act.range(),
+                                        actAttackRolls
+                                ));
+                            }
+                        }
+                    }
                     return new WeaponMechanics(
                             rolls,
                             normalizedVersatile,
                             magicBonus != null ? magicBonus : 0,
-                            props
+                            props,
+                            normalizedRange,
+                            domainActions
                     );
                 }
                 case "ARMOR" -> {

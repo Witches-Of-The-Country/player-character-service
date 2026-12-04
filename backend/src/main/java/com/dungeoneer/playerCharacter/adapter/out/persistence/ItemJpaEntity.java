@@ -9,6 +9,7 @@ import com.dungeoneer.playerCharacter.domain.model.DamageType;
 import com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics;
 import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Item;
+import com.dungeoneer.playerCharacter.domain.model.ItemGrantedAction;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.tavern.domain.model.ModerationStatus;
@@ -306,7 +307,19 @@ public class ItemJpaEntity {
                         }
                     }
                 }
-                return new WeaponMechanics(rolls, versatile, magic, props);
+                String range = node.has("range") && !node.get("range").isNull()
+                        ? node.get("range").asText()
+                        : null;
+                List<ItemGrantedAction> actions = new ArrayList<>();
+                if (node.has("actions") && node.get("actions").isArray()) {
+                    for (JsonNode actNode : node.get("actions")) {
+                        try {
+                            actions.add(OBJECT_MAPPER.treeToValue(actNode, ItemGrantedAction.class));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                return new WeaponMechanics(rolls, versatile, magic, props, range, actions);
             } else if ("ARMOR".equalsIgnoreCase(type)) {
                 String catStr = node.has("armorCategory") ? node.get("armorCategory").asText() : "LIGHT";
                 ArmorCategory category;

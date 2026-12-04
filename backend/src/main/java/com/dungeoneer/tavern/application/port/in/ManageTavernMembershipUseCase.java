@@ -10,6 +10,8 @@ public interface ManageTavernMembershipUseCase {
 
     TavernMemberResult requestJoin(UUID actorUserId, UUID tavernId, JoinTavernCommand command);
 
+    TavernMemberResult requestJoinByInviteCode(UUID actorUserId, String inviteCode);
+
     List<TavernMemberResult> listMembers(UUID actorUserId, UUID tavernId);
 
     TavernMemberResult approveMember(UUID actorUserId, UUID tavernId, UUID memberId);

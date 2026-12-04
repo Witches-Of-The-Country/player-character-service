@@ -348,6 +348,20 @@ public class PlayerCharacterController {
         return ResponseEntity.ok(CharacterSheetResponse.fromResult(result));
     }
 
+    public record UseItemActionRequest(String actionName) {}
+
+    @PostMapping("/{id}/items/{itemId}/actions/use")
+    public ResponseEntity<CharacterSheetResponse> useItemAction(
+            @RequestHeader("X-User-Id") UUID userId,
+            @PathVariable("id") UUID id,
+            @PathVariable("itemId") UUID itemId,
+            @RequestBody UseItemActionRequest request
+    ) {
+        String actionName = request != null ? request.actionName() : null;
+        CharacterSheetResult result = restUseCase.useItemAction(id, userId, itemId, actionName);
+        return ResponseEntity.ok(CharacterSheetResponse.fromResult(result));
+    }
+
     @PutMapping("/{id}/currency")
     public ResponseEntity<CharacterSheetResponse> updateCurrency(
             @RequestHeader("X-User-Id") UUID userId,
