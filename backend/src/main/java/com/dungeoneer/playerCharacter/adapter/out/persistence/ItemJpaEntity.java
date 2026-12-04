@@ -42,7 +42,7 @@ import java.util.UUID;
 @Table(name = "items", schema = "player_character")
 public class ItemJpaEntity {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = PersistenceJsonMapper.INSTANCE;
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)

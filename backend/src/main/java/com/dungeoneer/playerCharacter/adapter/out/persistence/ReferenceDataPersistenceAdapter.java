@@ -16,6 +16,7 @@ import com.dungeoneer.playerCharacter.domain.model.Subclass;
 import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -92,22 +93,25 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     @Override
     public List<Background> findBackgroundsByRuleset(Ruleset ruleset) {
         List<BackgroundJpaEntity> entities = (ruleset == null)
-                ? backgroundRepository.findAll()
+                ? backgroundRepository.findAllSrd()
                 : backgroundRepository.findByRuleset(ruleset);
         return entities.stream().map(BackgroundJpaEntity::toDomain).toList();
     }
 
     @Override
+    @Cacheable(value = "ref-srd-by-id", key = "'arch:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Archetype> findArchetypeById(UUID id) {
         return archetypeRepository.findById(id).map(ArchetypeJpaEntity::toDomain);
     }
 
     @Override
+    @Cacheable(value = "ref-srd-by-id", key = "'lin:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Lineage> findLineageById(UUID id) {
         return lineageRepository.findById(id).map(LineageJpaEntity::toDomain);
     }
 
     @Override
+    @Cacheable(value = "ref-srd-by-id", key = "'bg:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Background> findBackgroundById(UUID id) {
         return backgroundRepository.findById(id).map(BackgroundJpaEntity::toDomain);
     }
@@ -128,6 +132,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @Cacheable(value = "ref-srd-by-id", key = "'sub:' + #id", unless = "#result == null || #result.isEmpty() || #result.get().ruleset == T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Optional<Subclass> findSubclassById(UUID id) {
         return subclassRepository.findById(id).map(SubclassJpaEntity::toDomain);
     }
@@ -190,29 +195,34 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     @Override
     public List<Feat> findArchetypeFeats(UUID archetypeId, int unlockLevel) {
         List<ArchetypeFeatJpaEntity> links = archetypeFeatRepository.findByArchetypeIdAndUnlockLevel(archetypeId, unlockLevel);
-        List<Feat> result = new ArrayList<>();
-        for (ArchetypeFeatJpaEntity link : links) {
-            featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
-        }
-        return result;
+        return resolveLinkedFeats(links.stream().map(ArchetypeFeatJpaEntity::getFeatId).toList());
     }
 
     @Override
     public List<Feat> findSubclassFeats(UUID subclassId, int unlockLevel) {
         List<SubclassFeatJpaEntity> links = subclassFeatRepository.findBySubclassIdAndUnlockLevel(subclassId, unlockLevel);
-        List<Feat> result = new ArrayList<>();
-        for (SubclassFeatJpaEntity link : links) {
-            featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
-        }
-        return result;
+        return resolveLinkedFeats(links.stream().map(SubclassFeatJpaEntity::getFeatId).toList());
     }
 
     @Override
     public List<Feat> findAllFeatsForArchetype(UUID archetypeId) {
         List<ArchetypeFeatJpaEntity> links = archetypeFeatRepository.findByArchetypeIdOrderByUnlockLevelAsc(archetypeId);
-        List<Feat> result = new ArrayList<>();
-        for (ArchetypeFeatJpaEntity link : links) {
-            featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
+        return resolveLinkedFeats(links.stream().map(ArchetypeFeatJpaEntity::getFeatId).toList());
+    }
+
+    private List<Feat> resolveLinkedFeats(List<UUID> featIds) {
+        if (featIds == null || featIds.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Feat> byId = featRepository.findAllById(featIds).stream()
+                .map(FeatJpaEntity::toDomain)
+                .collect(Collectors.toMap(Feat::getId, Function.identity(), (a, b) -> a));
+        List<Feat> result = new ArrayList<>(featIds.size());
+        for (UUID featId : featIds) {
+            Feat feat = byId.get(featId);
+            if (feat != null) {
+                result.add(feat);
+            }
         }
         return result;
     }
@@ -256,7 +266,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = "ref-spells-cursor", allEntries = true)
+    @CacheEvict(value = "ref-spells-cursor", allEntries = true, condition = "#spell.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Spell saveSpell(Spell spell) {
         SpellJpaEntity entity = new SpellJpaEntity();
         entity.setId(spell.getId());
@@ -363,7 +373,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = "ref-feats-cursor", allEntries = true)
+    @CacheEvict(value = "ref-feats-cursor", allEntries = true, condition = "#feat.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Feat saveFeat(Feat feat) {
         FeatJpaEntity entity = FeatJpaEntity.fromDomain(feat);
         FeatJpaEntity saved = featRepository.save(entity);
@@ -371,7 +381,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = "ref-items-cursor", allEntries = true)
+    @CacheEvict(value = "ref-items-cursor", allEntries = true, condition = "#item.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Item saveItem(Item item) {
         ItemJpaEntity entity = ItemJpaEntity.fromDomain(item);
         ItemJpaEntity saved = itemRepository.save(entity);
@@ -379,7 +389,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = {"ref-archetypes-by-ruleset", "ref-archetypes-cursor"}, allEntries = true)
+    @CacheEvict(value = {"ref-archetypes-by-ruleset", "ref-archetypes-cursor", "ref-srd-by-id"}, allEntries = true, condition = "#archetype.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Archetype saveArchetype(Archetype archetype) {
         ArchetypeJpaEntity entity = ArchetypeJpaEntity.fromDomain(archetype);
         ArchetypeJpaEntity saved = archetypeRepository.save(entity);
@@ -387,7 +397,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = {"ref-lineages-by-ruleset", "ref-lineages-cursor"}, allEntries = true)
+    @CacheEvict(value = {"ref-lineages-by-ruleset", "ref-lineages-cursor", "ref-srd-by-id"}, allEntries = true, condition = "#lineage.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Lineage saveLineage(Lineage lineage) {
         LineageJpaEntity entity = LineageJpaEntity.fromDomain(lineage);
         LineageJpaEntity saved = lineageRepository.save(entity);
@@ -395,7 +405,15 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
-    @CacheEvict(value = "ref-subclasses-by-archetype", allEntries = true)
+    @CacheEvict(value = {"ref-backgrounds-by-ruleset", "ref-srd-by-id"}, allEntries = true, condition = "#background.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
+    public Background saveBackground(Background background) {
+        BackgroundJpaEntity entity = BackgroundJpaEntity.fromDomain(background);
+        BackgroundJpaEntity saved = backgroundRepository.save(entity);
+        return saved.toDomain();
+    }
+
+    @Override
+    @CacheEvict(value = {"ref-subclasses-by-archetype", "ref-srd-by-id"}, allEntries = true, condition = "#subclass.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Subclass saveSubclass(Subclass subclass) {
         SubclassJpaEntity entity = SubclassJpaEntity.fromDomain(subclass);
         SubclassJpaEntity saved = subclassRepository.save(entity);
@@ -423,21 +441,13 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     @Override
     public List<Feat> findLineageFeats(UUID lineageId, int unlockLevel) {
         List<LineageFeatJpaEntity> links = lineageFeatRepository.findByLineageIdAndUnlockLevel(lineageId, unlockLevel);
-        List<Feat> result = new ArrayList<>();
-        for (LineageFeatJpaEntity link : links) {
-            featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
-        }
-        return result;
+        return resolveLinkedFeats(links.stream().map(LineageFeatJpaEntity::getFeatId).toList());
     }
 
     @Override
     public List<Feat> findAllFeatsForLineage(UUID lineageId) {
         List<LineageFeatJpaEntity> links = lineageFeatRepository.findByLineageId(lineageId);
-        List<Feat> result = new ArrayList<>();
-        for (LineageFeatJpaEntity link : links) {
-            featRepository.findById(link.getFeatId()).ifPresent(f -> result.add(f.toDomain()));
-        }
-        return result;
+        return resolveLinkedFeats(links.stream().map(LineageFeatJpaEntity::getFeatId).toList());
     }
 
     @Override
@@ -509,6 +519,13 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         if (tavernIds == null || tavernIds.isEmpty()) return List.of();
         return lineageRepository.findTavernLineages(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
                 .stream().map(LineageJpaEntity::toDomain).toList();
+    }
+
+    @Override
+    public List<Background> findTavernBackgrounds(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
+        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
+        return backgroundRepository.findTavernBackgrounds(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
+                .stream().map(BackgroundJpaEntity::toDomain).toList();
     }
 
     @Override

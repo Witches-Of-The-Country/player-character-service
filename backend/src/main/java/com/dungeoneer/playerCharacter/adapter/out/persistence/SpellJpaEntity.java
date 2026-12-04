@@ -29,10 +29,7 @@ import java.util.UUID;
 @Table(name = "spells", schema = "player_character")
 public class SpellJpaEntity {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL, true)
-            .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, true);
+    private static final ObjectMapper OBJECT_MAPPER = PersistenceJsonMapper.LENIENT;
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)

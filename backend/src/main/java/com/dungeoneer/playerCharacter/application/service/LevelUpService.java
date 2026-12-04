@@ -211,12 +211,16 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
             }
         }
 
-        // Sum hpPerLevelBonus from existing character feats
+        // Sum hpPerLevelBonus from existing character feats in a single batch query
         int existingHpPerLevelBonus = 0;
-        for (CharacterFeat cf : character.getFeats()) {
-            Feat existingFeat = referenceDataRepository.findFeatById(cf.getFeatId()).orElse(null);
-            if (existingFeat != null && existingFeat.getMechanicalEffects() != null) {
-                existingHpPerLevelBonus += existingFeat.getMechanicalEffects().hpPerLevelBonus();
+        if (!character.getFeats().isEmpty()) {
+            Map<UUID, Feat> existingFeatDefs = referenceDataRepository.findFeatsByIds(
+                    character.getFeats().stream().map(CharacterFeat::getFeatId).toList());
+            for (CharacterFeat cf : character.getFeats()) {
+                Feat existingFeat = existingFeatDefs.get(cf.getFeatId());
+                if (existingFeat != null && existingFeat.getMechanicalEffects() != null) {
+                    existingHpPerLevelBonus += existingFeat.getMechanicalEffects().hpPerLevelBonus();
+                }
             }
         }
 
@@ -294,102 +298,75 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
 
         int newProficiencyBonus = rulesEngine.calculateProficiencyBonus(newTotalLevel);
 
-        // Unlock progression feats for the archetype at newClassLevel
-        List<Feat> archetypeFeats = referenceDataRepository.findProgressionFeats(archetype.getId(), newClassLevel);
-        if (archetypeFeats != null) {
-            for (Feat feat : archetypeFeats) {
-                if (!characterRepository.findFeatsByCharacterId(characterId).stream().anyMatch(cf -> cf.getFeatId().equals(feat.getId()))) {
-                    String source = feat.getSource() != null ? feat.getSource() : "CLASS";
-                    Integer uses = feat.getMechanicalEffects() != null
-                            ? FeatChargeCalculator.calculateMaxCharges(feat.getMechanicalEffects(), newAbilityScores, newProficiencyBonus, newTotalLevel)
-                            : null;
-                    characterRepository.saveCharacterFeat(new CharacterFeat(
-                            UUID.randomUUID(),
-                            characterId,
-                            feat.getId(),
-                            newTotalLevel,
-                            uses,
-                            uses,
-                            String.format("{\"source\":\"%s\"}", source)
-                    ));
-                }
-            }
-        }
+        List<CharacterFeat> updatedFeats = new ArrayList<>(character.getFeats());
+        java.util.Set<UUID> ownedFeatIds = updatedFeats.stream()
+                .map(CharacterFeat::getFeatId)
+                .collect(java.util.stream.Collectors.toSet());
 
-        // Unlock subclass feats if activeSubclassId is present
+        // Unlock progression feats for archetype, subclass, and lineage without N+1 DB lookups
+        unlockMissingFeats(characterId, newTotalLevel, newAbilityScores, newProficiencyBonus,
+                referenceDataRepository.findProgressionFeats(archetype.getId(), newClassLevel),
+                null, ownedFeatIds, updatedFeats);
+
         if (activeSubclassId != null) {
-            List<Feat> subclassFeats = referenceDataRepository.findSubclassProgressionFeats(activeSubclassId, newClassLevel);
-            if (subclassFeats != null) {
-                for (Feat feat : subclassFeats) {
-                    if (!characterRepository.findFeatsByCharacterId(characterId).stream().anyMatch(cf -> cf.getFeatId().equals(feat.getId()))) {
-                        Integer uses = feat.getMechanicalEffects() != null
-                                ? FeatChargeCalculator.calculateMaxCharges(feat.getMechanicalEffects(), newAbilityScores, newProficiencyBonus, newTotalLevel)
-                                : null;
-                        characterRepository.saveCharacterFeat(new CharacterFeat(
-                                UUID.randomUUID(),
-                                characterId,
-                                feat.getId(),
-                                newTotalLevel,
-                                uses,
-                                uses,
-                                "{\"source\":\"SUBCLASS\"}"
-                        ));
-                    }
-                }
-            }
+            unlockMissingFeats(characterId, newTotalLevel, newAbilityScores, newProficiencyBonus,
+                    referenceDataRepository.findSubclassProgressionFeats(activeSubclassId, newClassLevel),
+                    "SUBCLASS", ownedFeatIds, updatedFeats);
         }
 
-        // Unlock lineage feats for lineage at newTotalLevel
-        List<Feat> lineageFeats = referenceDataRepository.findLineageFeats(character.getLineageId(), newTotalLevel);
-        if (lineageFeats != null) {
-            for (Feat feat : lineageFeats) {
-                if (!characterRepository.findFeatsByCharacterId(characterId).stream().anyMatch(cf -> cf.getFeatId().equals(feat.getId()))) {
-                    Integer uses = feat.getMechanicalEffects() != null
-                            ? FeatChargeCalculator.calculateMaxCharges(feat.getMechanicalEffects(), newAbilityScores, newProficiencyBonus, newTotalLevel)
-                            : null;
-                    characterRepository.saveCharacterFeat(new CharacterFeat(
-                            UUID.randomUUID(),
-                            characterId,
-                            feat.getId(),
-                            newTotalLevel,
-                            uses,
-                            uses,
-                            "{\"source\":\"LINEAGE\"}"
-                    ));
-                }
-            }
-        }
+        unlockMissingFeats(characterId, newTotalLevel, newAbilityScores, newProficiencyBonus,
+                referenceDataRepository.findLineageFeats(character.getLineageId(), newTotalLevel),
+                "LINEAGE", ownedFeatIds, updatedFeats);
 
         // Save selected bonus feat if chosen at ASI level
         if (selectedFeat != null) {
             List<UUID> currentArchIds = progressions.stream().map(ClassProgression::getArchetypeId).toList();
-            validateFeatPrerequisites(selectedFeat, newAbilityScores, newTotalLevel, currentArchIds, character.getLineageId(), character.getFeats());
-            final Feat featToSave = selectedFeat;
-            if (!characterRepository.findFeatsByCharacterId(characterId).stream().anyMatch(cf -> cf.getFeatId().equals(featToSave.getId()))) {
-                Integer uses = featToSave.getMechanicalEffects() != null
-                        ? FeatChargeCalculator.calculateMaxCharges(featToSave.getMechanicalEffects(), newAbilityScores, newProficiencyBonus, newTotalLevel)
-                        : null;
-                characterRepository.saveCharacterFeat(new CharacterFeat(
-                        UUID.randomUUID(),
-                        characterId,
-                        featToSave.getId(),
-                        newTotalLevel,
-                        uses,
-                        uses,
-                        "{\"source\":\"FEAT\"}"
-                ));
-            }
+            validateFeatPrerequisites(selectedFeat, newAbilityScores, newTotalLevel, currentArchIds, character.getLineageId(), updatedFeats);
+            unlockMissingFeats(characterId, newTotalLevel, newAbilityScores, newProficiencyBonus,
+                    List.of(selectedFeat), "FEAT", ownedFeatIds, updatedFeats);
         }
 
-        // Reload updated character with fresh feats and items
-        PlayerCharacter fresh = characterRepository.findByIdAndUserId(characterId, userId)
-                .orElse(saved);
+        PlayerCharacter fresh = saved.withFeats(updatedFeats);
 
         if (spellSlotSyncService != null) {
             spellSlotSyncService.syncSlots(fresh);
         }
 
         return sheetHydrator.hydrate(fresh);
+    }
+
+    private void unlockMissingFeats(
+            UUID characterId,
+            int newTotalLevel,
+            AbilityScores newAbilityScores,
+            int newProficiencyBonus,
+            List<Feat> candidates,
+            String fixedSource,
+            java.util.Set<UUID> ownedFeatIds,
+            List<CharacterFeat> updatedFeats
+    ) {
+        if (candidates == null || candidates.isEmpty()) {
+            return;
+        }
+        for (Feat feat : candidates) {
+            if (ownedFeatIds.add(feat.getId())) {
+                String source = fixedSource != null ? fixedSource : (feat.getSource() != null ? feat.getSource() : "CLASS");
+                Integer uses = feat.getMechanicalEffects() != null
+                        ? FeatChargeCalculator.calculateMaxCharges(feat.getMechanicalEffects(), newAbilityScores, newProficiencyBonus, newTotalLevel)
+                        : null;
+                CharacterFeat created = new CharacterFeat(
+                        UUID.randomUUID(),
+                        characterId,
+                        feat.getId(),
+                        newTotalLevel,
+                        uses,
+                        uses,
+                        String.format("{\"source\":\"%s\"}", source)
+                );
+                characterRepository.saveCharacterFeat(created);
+                updatedFeats.add(created);
+            }
+        }
     }
 
     private AbilityScores applyAbilityScoreIncreases(AbilityScores baseScores, Map<String, Integer> increases) {

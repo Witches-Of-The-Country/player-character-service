@@ -1,0 +1,15 @@
+internal:
+  gateway:
+    secret: ${INTERNAL_GATEWAY_SECRET}
+
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

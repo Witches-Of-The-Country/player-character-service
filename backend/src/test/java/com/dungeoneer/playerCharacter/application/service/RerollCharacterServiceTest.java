@@ -169,7 +169,7 @@ class RerollCharacterServiceTest {
     void shouldUpdateRerollPermission() {
         UUID campaignId = UUID.randomUUID();
         PlayerCharacter lockedChar = createTestCharacter(campaignId, false, 10, 10, 20, 20);
-        when(playerCharacterRepository.findById(characterId)).thenReturn(Optional.of(lockedChar));
+        when(playerCharacterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(lockedChar));
         when(playerCharacterRepository.save(any(PlayerCharacter.class))).thenAnswer(inv -> inv.getArgument(0));
 
         service.updateRerollPermission(characterId, userId, true);
@@ -179,5 +179,15 @@ class RerollCharacterServiceTest {
         PlayerCharacter saved = captor.getValue();
 
         assertThat(saved.isAllowAbilityReroll()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Should reject reroll permission update when caller does not own character")
+    void shouldRejectUpdateRerollPermissionForNonOwner() {
+        UUID otherUserId = UUID.randomUUID();
+        when(playerCharacterRepository.findByIdAndUserId(characterId, otherUserId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateRerollPermission(characterId, otherUserId, true))
+                .isInstanceOf(com.dungeoneer.playerCharacter.domain.exception.CharacterNotFoundException.class);
     }
 }

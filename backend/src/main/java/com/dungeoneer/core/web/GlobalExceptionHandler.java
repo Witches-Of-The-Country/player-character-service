@@ -195,6 +195,28 @@ public class GlobalExceptionHandler {
         return problemDetail;
     }
 
+    @ExceptionHandler(java.util.NoSuchElementException.class)
+    public ProblemDetail handleNoSuchElementException(java.util.NoSuchElementException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problemDetail.setTitle("Recurso Não Encontrado");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/not-found"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ProblemDetail handleIllegalStateException(IllegalStateException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problemDetail.setTitle("Conflito de Estado");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/conflict"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleGenericException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled internal server error: ", ex);

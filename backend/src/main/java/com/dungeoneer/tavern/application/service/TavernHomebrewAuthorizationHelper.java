@@ -8,12 +8,14 @@ import com.dungeoneer.tavern.domain.exception.TavernNotFoundException;
 import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import com.dungeoneer.tavern.domain.model.Tavern;
 import com.dungeoneer.tavern.domain.model.TavernMember;
+import com.dungeoneer.tavern.domain.model.TavernVisibility;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -71,12 +73,26 @@ public class TavernHomebrewAuthorizationHelper {
             tavernRepository.findByMemberUserId(userId).forEach(t -> accessible.add(t.getId()));
             return new ArrayList<>(accessible);
         }
-        List<UUID> result = new ArrayList<>();
-        for (UUID tavernId : requestedTavernIds) {
-            if (tavernId != null) {
-                requireReadAccess(tavernId, userId);
-                result.add(tavernId);
+        List<UUID> distinctRequested = requestedTavernIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinctRequested.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, TavernMember> memberships = memberRepository.findByTavernIdsAndUserId(distinctRequested, userId);
+        List<UUID> result = new ArrayList<>(distinctRequested.size());
+        for (UUID tavernId : distinctRequested) {
+            Tavern tavern = tavernRepository.findById(tavernId)
+                    .filter(t -> !t.isDeleted())
+                    .orElseThrow(() -> new TavernNotFoundException("Tavern not found: " + tavernId));
+            if (tavern.getVisibility() != TavernVisibility.PUBLIC) {
+                TavernMember member = memberships.get(tavernId);
+                if (member == null || !member.isApproved()) {
+                    throw new TavernAccessDeniedException("Access denied to private Tavern homebrew catalog");
+                }
             }
+            result.add(tavernId);
         }
         return result;
     }

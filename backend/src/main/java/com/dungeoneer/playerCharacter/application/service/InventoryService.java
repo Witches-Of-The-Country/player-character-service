@@ -71,15 +71,22 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         }
 
         // Check if item already exists in character's inventory
-        List<CharacterItem> existingItems = characterRepository.findItemsByCharacterId(characterId);
+        List<CharacterItem> existingItems = character.getItems() != null && !character.getItems().isEmpty()
+                ? character.getItems()
+                : characterRepository.findItemsByCharacterId(characterId);
         Optional<CharacterItem> existing = existingItems.stream()
                 .filter(ci -> ci.getItemId().equals(command.itemId()) && !ci.isEquipped())
                 .findFirst();
 
+        List<CharacterItem> updatedItems = new ArrayList<>(existingItems);
         if (existing.isPresent()) {
             CharacterItem current = existing.get();
             int newQuantity = current.getQuantity() + Math.max(1, command.quantity());
-            characterRepository.saveCharacterItem(current.withQuantity(newQuantity));
+            CharacterItem savedItem = current.withQuantity(newQuantity);
+            characterRepository.saveCharacterItem(savedItem);
+            updatedItems = updatedItems.stream()
+                    .map(ci -> ci.getId().equals(savedItem.getId()) ? savedItem : ci)
+                    .toList();
         } else {
             CharacterItem newItem = new CharacterItem(
                     UUID.randomUUID(),
@@ -90,10 +97,10 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
                     false
             );
             characterRepository.saveCharacterItem(newItem);
+            updatedItems.add(newItem);
         }
 
-        PlayerCharacter fresh = getCharacter(characterId, userId);
-        return sheetHydrator.hydrate(fresh);
+        return sheetHydrator.hydrate(character.withItems(updatedItems));
     }
 
     @Override
@@ -296,9 +303,9 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         } else if (consumable.effectType() == ConsumableEffectType.GRANT_TEMP_HP) {
             int newTempHp = Math.max(character.getHitPointsTemp(), totalEffectAmount);
             characterToSave = character.withTempHp(newTempHp);
-            logMessage = "Ganhou " + totalEffectAmount + " pontos de vida temporários.";
+            logMessage = "Ganhou " + totalEffectAmount + " pontos de vida temporÃ¡rios.";
         } else {
-            logMessage = "Consumível " + item.getName() + " utilizado: " + consumable.effectDescription();
+            logMessage = "ConsumÃ­vel " + item.getName() + " utilizado: " + consumable.effectDescription();
         }
 
         // Save character if HP changed
@@ -400,10 +407,10 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         if (name.contains("bota") || name.contains("boot")) return EquipmentSlot.BOOTS;
         if (name.contains("luva") || name.contains("manopla") || name.contains("gauntlet") || name.contains("bracer")) return EquipmentSlot.GLOVES;
         if (name.contains("capacete") || name.contains("tiara") || name.contains("helm") || name.contains("diadema") || name.contains("headband")) return EquipmentSlot.HELMET;
-        if (name.contains("calça") || name.contains("calca") || name.contains("perneira")) return EquipmentSlot.PANTS;
+        if (name.contains("calÃ§a") || name.contains("calca") || name.contains("perneira")) return EquipmentSlot.PANTS;
         if (name.contains("capa") || name.contains("manto") || name.contains("cloak") || name.contains("cape")) return EquipmentSlot.CLOAK;
-        if (name.contains("colar") || name.contains("amuleto") || name.contains("medalhão") || name.contains("medalhao") || name.contains("amulet") || name.contains("necklace") || name.contains("periapt")) return EquipmentSlot.NECKLACE;
-        if (name.contains("cinto") || name.contains("cinturão") || name.contains("cinturao") || name.contains("faixa") || name.contains("belt") || name.contains("girdle") || name.contains("charm") || name.contains("talismã") || name.contains("talisma") || name.contains("talisman") || name.contains("trinket") || name.contains("berloque")) return EquipmentSlot.TRINKET;
+        if (name.contains("colar") || name.contains("amuleto") || name.contains("medalhÃ£o") || name.contains("medalhao") || name.contains("amulet") || name.contains("necklace") || name.contains("periapt")) return EquipmentSlot.NECKLACE;
+        if (name.contains("cinto") || name.contains("cinturÃ£o") || name.contains("cinturao") || name.contains("faixa") || name.contains("belt") || name.contains("girdle") || name.contains("charm") || name.contains("talismÃ£") || name.contains("talisma") || name.contains("talisman") || name.contains("trinket") || name.contains("berloque")) return EquipmentSlot.TRINKET;
 
         return EquipmentSlot.CHEST;
     }

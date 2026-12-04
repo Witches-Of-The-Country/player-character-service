@@ -43,6 +43,7 @@ import com.dungeoneer.playerCharacter.domain.model.WeaponProperty;
 import com.dungeoneer.playerCharacter.domain.model.WondrousMechanics;
 
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -57,6 +58,8 @@ import java.util.stream.Collectors;
 public class CharacterSheetHydrator {
 
     private final ReferenceDataRepository referenceDataRepository;
+    private static final Pattern TRAILING_DICE_MOD_PATTERN = Pattern.compile("([+-]\\d+)$");
+
     private final SpringDataCharacterSpellSlotRepository spellSlotRepository;
     private final StatusEffectService statusEffectService;
 
@@ -611,7 +614,7 @@ public class CharacterSheetHydrator {
             for (DamageRoll roll : wep.damageRolls()) {
                 if (isFirst) {
                     String baseFormula = roll.diceFormula();
-                    String pureDice = baseFormula.replaceAll("([+-]\\d+)$", "").trim();
+                    String pureDice = TRAILING_DICE_MOD_PATTERN.matcher(baseFormula).replaceAll("").trim();
                     String fullFormula = pureDice + bonusSuffix;
                     adjustedRolls.add(new DamageRoll(fullFormula, roll.damageType(), roll.conditional(), roll.conditionNote()));
                     isFirst = false;
@@ -623,7 +626,7 @@ public class CharacterSheetHydrator {
 
         String adjustedVersatile = wep.versatileDice();
         if (adjustedVersatile != null && !adjustedVersatile.isBlank()) {
-            String pureVersatile = adjustedVersatile.replaceAll("([+-]\\d+)$", "").trim();
+            String pureVersatile = TRAILING_DICE_MOD_PATTERN.matcher(adjustedVersatile).replaceAll("").trim();
             adjustedVersatile = pureVersatile + bonusSuffix;
         }
 

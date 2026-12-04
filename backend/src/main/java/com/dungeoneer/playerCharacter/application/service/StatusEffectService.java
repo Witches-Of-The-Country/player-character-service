@@ -111,9 +111,16 @@ public class StatusEffectService implements ManageStatusEffectsUseCase {
         if (characterId == null) {
             return null;
         }
-        UUID concentratingSpellId = characterRepository.findById(characterId)
-                .map(PlayerCharacterJpaEntity::getConcentratingSpellId)
+        UUID concentratingSpellId = characterRepository.findConcentratingSpellIdById(characterId)
                 .orElse(null);
+        return computeCombatStateForCharacter(characterId, concentratingSpellId);
+    }
+
+    @Transactional(readOnly = true)
+    public CombatStateDto computeCombatStateForCharacter(UUID characterId, UUID concentratingSpellId) {
+        if (characterId == null) {
+            return null;
+        }
         List<CharacterStatusEffectJpaEntity> entries =
                 characterStatusEffectRepository.findByCharacterIdOrderByAppliedAtAsc(characterId);
         return computeCombatState(concentratingSpellId, entries);

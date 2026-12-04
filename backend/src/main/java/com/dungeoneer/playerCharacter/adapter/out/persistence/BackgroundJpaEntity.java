@@ -2,6 +2,7 @@ package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
 import com.dungeoneer.playerCharacter.domain.model.Background;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.tavern.domain.model.ModerationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,6 +64,19 @@ public class BackgroundJpaEntity {
     @Column(name = "owner_id")
     private UUID ownerId;
 
+    @Column(name = "tavern_id")
+    private UUID tavernId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 30)
+    private ModerationStatus moderationStatus;
+
+    @Column(name = "module_tag", length = 80)
+    private String moduleTag;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -87,7 +101,11 @@ public class BackgroundJpaEntity {
                 this.originFeatDescription,
                 this.ruleset,
                 this.source,
-                this.ownerId
+                this.ownerId,
+                this.tavernId,
+                this.moderationStatus,
+                this.moduleTag,
+                this.deletedAt
         );
     }
 
@@ -105,6 +123,10 @@ public class BackgroundJpaEntity {
         entity.setRuleset(domain.getRuleset());
         entity.setSource(domain.getSource());
         entity.setOwnerId(domain.getOwnerId());
+        entity.setTavernId(domain.getTavernId());
+        entity.setModerationStatus(domain.getModerationStatus());
+        entity.setModuleTag(domain.getModuleTag());
+        entity.setDeletedAt(domain.getDeletedAt());
         return entity;
     }
 
@@ -202,6 +224,38 @@ public class BackgroundJpaEntity {
 
     public void setOwnerId(UUID ownerId) {
         this.ownerId = ownerId;
+    }
+
+    public UUID getTavernId() {
+        return tavernId;
+    }
+
+    public void setTavernId(UUID tavernId) {
+        this.tavernId = tavernId;
+    }
+
+    public ModerationStatus getModerationStatus() {
+        return moderationStatus;
+    }
+
+    public void setModerationStatus(ModerationStatus moderationStatus) {
+        this.moderationStatus = moderationStatus;
+    }
+
+    public String getModuleTag() {
+        return moduleTag;
+    }
+
+    public void setModuleTag(String moduleTag) {
+        this.moduleTag = moduleTag;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(Instant deletedAt) {
+        this.deletedAt = deletedAt;
     }
 
     public Instant getCreatedAt() {

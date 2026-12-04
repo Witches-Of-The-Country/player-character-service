@@ -4,9 +4,13 @@ import com.dungeoneer.tavern.application.port.out.TavernMemberRepositoryPort;
 import com.dungeoneer.tavern.domain.model.TavernMember;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 public class TavernMemberPersistenceAdapter implements TavernMemberRepositoryPort {
@@ -33,6 +37,16 @@ public class TavernMemberPersistenceAdapter implements TavernMemberRepositoryPor
     }
 
     @Override
+    public Map<UUID, TavernMember> findByTavernIdsAndUserId(Collection<UUID> tavernIds, UUID userId) {
+        if (tavernIds == null || tavernIds.isEmpty() || userId == null) {
+            return Map.of();
+        }
+        return memberRepository.findByTavernIdInAndUserId(tavernIds, userId).stream()
+                .map(TavernMemberJpaEntity::toDomain)
+                .collect(Collectors.toMap(TavernMember::getTavernId, Function.identity(), (a, b) -> a));
+    }
+
+    @Override
     public List<TavernMember> findByTavernId(UUID tavernId) {
         return memberRepository.findByTavernIdOrderByJoinedAtAsc(tavernId)
                 .stream()
@@ -43,6 +57,19 @@ public class TavernMemberPersistenceAdapter implements TavernMemberRepositoryPor
     @Override
     public long countApprovedCollaborators(UUID tavernId) {
         return memberRepository.countApprovedCollaborators(tavernId);
+    }
+
+    @Override
+    public Map<UUID, Long> countApprovedCollaboratorsByTavernIds(Collection<UUID> tavernIds) {
+        if (tavernIds == null || tavernIds.isEmpty()) {
+            return Map.of();
+        }
+        return memberRepository.countApprovedCollaboratorsByTavernIds(tavernIds).stream()
+                .collect(Collectors.toMap(
+                        SpringDataTavernMemberRepository.TavernCollaboratorCountProjection::getTavernId,
+                        SpringDataTavernMemberRepository.TavernCollaboratorCountProjection::getCollaboratorCount,
+                        (a, b) -> a
+                ));
     }
 
     @Override

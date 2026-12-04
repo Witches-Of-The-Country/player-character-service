@@ -24,7 +24,8 @@ public class CacheConfig {
                 "ref-feats-cursor",
                 "ref-archetypes-cursor",
                 "ref-lineages-cursor",
-                "ref-subclasses-by-archetype"
+                "ref-subclasses-by-archetype",
+                "ref-srd-by-id"
         );
         manager.setCaffeine(Caffeine.newBuilder()
                 .maximumSize(2000)

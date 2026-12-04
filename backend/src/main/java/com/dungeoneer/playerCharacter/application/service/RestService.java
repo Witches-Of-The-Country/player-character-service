@@ -143,7 +143,7 @@ public class RestService implements RestUseCase {
 
             // 5. Restore spell slots & innate free casts (all restored on Long Rest)
             recoverSpellSlotsAndInnateCasts(characterId, RestType.LONG);
-            recoverItemActions(characterId, RestType.LONG);
+            characterToSave = characterToSave.withItems(recoverItemActions(characterToSave, RestType.LONG));
 
         } else if (type == RestType.SHORT) {
             // Short Rest:
@@ -198,7 +198,7 @@ public class RestService implements RestUseCase {
 
             // Recover Pact Magic slots & SHORT_REST innate free casts
             recoverSpellSlotsAndInnateCasts(characterId, RestType.SHORT);
-            recoverItemActions(characterId, RestType.SHORT);
+            characterToSave = characterToSave.withItems(recoverItemActions(characterToSave, RestType.SHORT));
         }
 
         characterRepository.save(characterToSave);
@@ -287,12 +287,18 @@ public class RestService implements RestUseCase {
     }
 
     private List<CharacterFeat> recoverFeats(UUID characterId, PlayerCharacter character, RestType restType, int proficiencyBonus) {
-        List<CharacterFeat> feats = characterRepository.findFeatsByCharacterId(characterId);
+        List<CharacterFeat> feats = character.getFeats() != null && !character.getFeats().isEmpty()
+                ? character.getFeats()
+                : characterRepository.findFeatsByCharacterId(characterId);
+        Map<UUID, Feat> featDefs = referenceDataRepository != null && !feats.isEmpty()
+                ? ReferenceBatchHelper.resolve(
+                        feats.stream().map(CharacterFeat::getFeatId).toList(),
+                        referenceDataRepository::findFeatsByIds,
+                        referenceDataRepository::findFeatById)
+                : Map.of();
         List<CharacterFeat> updatedFeats = new ArrayList<>();
         for (CharacterFeat feat : feats) {
-            Feat featDef = referenceDataRepository != null
-                    ? referenceDataRepository.findFeatById(feat.getFeatId()).orElse(null)
-                    : null;
+            Feat featDef = featDefs.get(feat.getFeatId());
             MechanicalEffects effects = featDef != null ? featDef.getMechanicalEffects() : null;
 
             CharacterFeat workingFeat = feat;
@@ -331,12 +337,14 @@ public class RestService implements RestUseCase {
 
     @Override
     public CharacterSheetResult useItemAction(UUID characterId, UUID userId, UUID itemId, String actionName) {
-        getCharacter(characterId, userId);
+        PlayerCharacter character = getCharacter(characterId, userId);
         if (actionName == null || actionName.isBlank()) {
             throw new CharacterValidationException("Action name is required.");
         }
         String targetName = actionName.trim();
-        List<CharacterItem> items = characterRepository.findItemsByCharacterId(characterId);
+        List<CharacterItem> items = character.getItems() != null && !character.getItems().isEmpty()
+                ? character.getItems()
+                : characterRepository.findItemsByCharacterId(characterId);
         CharacterItem targetCharItem = items.stream()
                 .filter(ci -> ci.isEquipped() && (ci.getItemId().equals(itemId) || ci.getId().equals(itemId)))
                 .findFirst()
@@ -361,21 +369,41 @@ public class RestService implements RestUseCase {
         CharacterItem updated = targetCharItem.consumeActionCharge(granted.name(), granted.maxCharges());
         characterRepository.saveCharacterItem(updated);
 
-        PlayerCharacter fresh = getCharacter(characterId, userId);
-        return sheetHydrator.hydrate(fresh);
+        List<CharacterItem> updatedItems = items.stream()
+                .map(ci -> ci.getId().equals(updated.getId()) ? updated : ci)
+                .toList();
+        return sheetHydrator.hydrate(character.withItems(updatedItems));
     }
 
-    private void recoverItemActions(UUID characterId, RestType restType) {
-        if (referenceDataRepository == null) {
-            return;
+    private List<CharacterItem> recoverItemActions(PlayerCharacter character, RestType restType) {
+        List<CharacterItem> currentItems = character.getItems();
+        if (currentItems == null || currentItems.isEmpty()) {
+            currentItems = characterRepository.findItemsByCharacterId(character.getId());
         }
-        List<CharacterItem> items = characterRepository.findItemsByCharacterId(characterId);
-        for (CharacterItem charItem : items) {
+        if (currentItems == null || currentItems.isEmpty() || referenceDataRepository == null) {
+            return currentItems == null ? List.of() : currentItems;
+        }
+        List<UUID> itemIdsToLookup = currentItems.stream()
+                .filter(ci -> ci.getActionCharges() != null && !ci.getActionCharges().isEmpty())
+                .map(CharacterItem::getItemId)
+                .distinct()
+                .toList();
+        Map<UUID, Item> itemDefs = itemIdsToLookup.isEmpty()
+                ? Map.of()
+                : ReferenceBatchHelper.resolve(
+                        itemIdsToLookup,
+                        referenceDataRepository::findItemsByIds,
+                        referenceDataRepository::findItemById);
+
+        List<CharacterItem> updatedItems = new ArrayList<>(currentItems.size());
+        for (CharacterItem charItem : currentItems) {
             if (charItem.getActionCharges() == null || charItem.getActionCharges().isEmpty()) {
+                updatedItems.add(charItem);
                 continue;
             }
-            Item itemDef = referenceDataRepository.findItemById(charItem.getItemId()).orElse(null);
+            Item itemDef = itemDefs.get(charItem.getItemId());
             if (itemDef == null || !(itemDef.getMechanicalProperties() instanceof WeaponMechanics wep) || wep.actions().isEmpty()) {
+                updatedItems.add(charItem);
                 continue;
             }
             Map<String, Integer> nextCharges = new HashMap<>(charItem.getActionCharges());
@@ -392,10 +420,9 @@ public class RestService implements RestUseCase {
                     changed = true;
                 }
             }
-            if (changed) {
-                characterRepository.saveCharacterItem(charItem.withActionCharges(nextCharges));
-            }
+            updatedItems.add(changed ? charItem.withActionCharges(nextCharges) : charItem);
         }
+        return updatedItems;
     }
 
     private PlayerCharacter getCharacter(UUID characterId, UUID userId) {

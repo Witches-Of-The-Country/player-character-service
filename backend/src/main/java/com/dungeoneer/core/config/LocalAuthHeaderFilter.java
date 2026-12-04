@@ -7,6 +7,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,7 @@ import java.util.*;
  * extracts the 'sub' UUID claim from the JWT payload and injects X-User-Id.
  */
 @Component
+@Profile({"dev", "local"})
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
 public class LocalAuthHeaderFilter extends OncePerRequestFilter {
 

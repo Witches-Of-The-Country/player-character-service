@@ -183,9 +183,49 @@ class TavernServiceTest {
 
         when(tavernRepository.findAllPublic()).thenReturn(List.of(pub));
         when(tavernRepository.findByMemberUserId(userId)).thenReturn(List.of(pub));
-        when(memberRepository.findByTavernIdAndUserId(pub.getId(), userId)).thenReturn(Optional.empty());
+        when(memberRepository.findByTavernIdsAndUserId(List.of(pub.getId()), userId)).thenReturn(java.util.Map.of());
+        when(memberRepository.countApprovedCollaboratorsByTavernIds(List.of(pub.getId()))).thenReturn(java.util.Map.of());
 
         assertThat(tavernService.listPublicTaverns(userId)).hasSize(1);
         assertThat(tavernService.listMyTaverns(userId)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Only Barkeeper can update Tavern visibility; Waiter and Drunkard are rejected")
+    void updateVisibilityRestrictedToBarkeeper() {
+        UUID ownerId = UUID.randomUUID();
+        UUID waiterId = UUID.randomUUID();
+        UUID drunkardId = UUID.randomUUID();
+        Instant now = Instant.now();
+        Tavern tavern = Tavern.create("Public Inn", "Desc", ownerId, TavernVisibility.PUBLIC, null, now);
+        TavernMember barkeeper = TavernMember.createBarkeeper(tavern.getId(), ownerId, now);
+        TavernMember waiter = TavernMember.createJoinRequest(tavern.getId(), waiterId, now);
+        waiter.approve(now);
+        waiter.promoteToWaiter(now);
+        TavernMember drunkard = TavernMember.createJoinRequest(tavern.getId(), drunkardId, now);
+        drunkard.approve(now);
+
+        when(tavernRepository.findById(tavern.getId())).thenReturn(Optional.of(tavern));
+        when(memberRepository.findByTavernIdAndUserId(tavern.getId(), waiterId)).thenReturn(Optional.of(waiter));
+        when(memberRepository.findByTavernIdAndUserId(tavern.getId(), drunkardId)).thenReturn(Optional.of(drunkard));
+        when(memberRepository.findByTavernIdAndUserId(tavern.getId(), ownerId)).thenReturn(Optional.of(barkeeper));
+        when(tavernRepository.save(any(Tavern.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThatThrownBy(() -> tavernService.updateVisibility(waiterId, tavern.getId(), TavernVisibility.PRIVATE))
+                .isInstanceOf(TavernAccessDeniedException.class);
+        assertThatThrownBy(() -> tavernService.updateVisibility(drunkardId, tavern.getId(), TavernVisibility.PRIVATE))
+                .isInstanceOf(TavernAccessDeniedException.class);
+        assertThatThrownBy(() -> tavernService.updateTavern(waiterId, tavern.getId(),
+                new com.dungeoneer.tavern.application.dto.UpdateTavernCommand("New Name", "Desc", TavernVisibility.PRIVATE)))
+                .isInstanceOf(TavernAccessDeniedException.class);
+
+        TavernResult madePrivate = tavernService.updateVisibility(ownerId, tavern.getId(), TavernVisibility.PRIVATE);
+        assertThat(madePrivate.visibility()).isEqualTo(TavernVisibility.PRIVATE);
+        assertThat(madePrivate.inviteCode()).isNotBlank();
+
+        String generatedCode = madePrivate.inviteCode();
+        TavernResult madePublic = tavernService.updateVisibility(ownerId, tavern.getId(), TavernVisibility.PUBLIC);
+        assertThat(madePublic.visibility()).isEqualTo(TavernVisibility.PUBLIC);
+        assertThat(madePublic.inviteCode()).isEqualTo(generatedCode);
     }
 }

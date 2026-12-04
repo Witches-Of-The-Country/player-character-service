@@ -67,24 +67,30 @@ public class TavernService implements ManageTavernUseCase {
     @Override
     @Transactional(readOnly = true)
     public List<TavernResult> listPublicTaverns(UUID actorUserId) {
-        return tavernRepository.findAllPublic().stream()
-                .map(tavern -> {
-                    Optional<TavernMember> membership = memberRepository.findByTavernIdAndUserId(tavern.getId(), actorUserId);
-                    long collaboratorCount = memberRepository.countApprovedCollaborators(tavern.getId());
-                    return toResult(tavern, membership.orElse(null), collaboratorCount);
-                })
-                .toList();
+        return enrichTaverns(tavernRepository.findAllPublic(), actorUserId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<TavernResult> listMyTaverns(UUID actorUserId) {
-        return tavernRepository.findByMemberUserId(actorUserId).stream()
-                .map(tavern -> {
-                    Optional<TavernMember> membership = memberRepository.findByTavernIdAndUserId(tavern.getId(), actorUserId);
-                    long collaboratorCount = memberRepository.countApprovedCollaborators(tavern.getId());
-                    return toResult(tavern, membership.orElse(null), collaboratorCount);
-                })
+        return enrichTaverns(tavernRepository.findByMemberUserId(actorUserId), actorUserId);
+    }
+
+    private List<TavernResult> enrichTaverns(List<Tavern> taverns, UUID actorUserId) {
+        if (taverns == null || taverns.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> tavernIds = taverns.stream().map(Tavern::getId).toList();
+        java.util.Map<UUID, TavernMember> memberships = actorUserId != null
+                ? memberRepository.findByTavernIdsAndUserId(tavernIds, actorUserId)
+                : java.util.Map.of();
+        java.util.Map<UUID, Long> collaboratorCounts = memberRepository.countApprovedCollaboratorsByTavernIds(tavernIds);
+        return taverns.stream()
+                .map(tavern -> toResult(
+                        tavern,
+                        memberships.get(tavern.getId()),
+                        collaboratorCounts.getOrDefault(tavern.getId(), 0L)
+                ))
                 .toList();
     }
 
@@ -116,8 +122,27 @@ public class TavernService implements ManageTavernUseCase {
         Tavern tavern = requireActiveTavern(tavernId);
         TavernMember actor = requireManager(tavernId, actorUserId);
 
+        if (command.visibility() != tavern.getVisibility() && !actor.canUpdateVisibility()) {
+            throw new TavernAccessDeniedException("Only the Barkeeper can update Tavern visibility");
+        }
+
         String fallbackCode = command.visibility() == TavernVisibility.PRIVATE ? inviteCodeGenerator.generate() : null;
         tavern.updateMetadata(command.name(), command.description(), command.visibility(), fallbackCode, Instant.now());
+
+        Tavern saved = tavernRepository.save(tavern);
+        long collaboratorCount = memberRepository.countApprovedCollaborators(tavernId);
+        return toResult(saved, actor, collaboratorCount);
+    }
+
+    @Override
+    public TavernResult updateVisibility(UUID actorUserId, UUID tavernId, TavernVisibility visibility) {
+        Tavern tavern = requireActiveTavern(tavernId);
+        TavernMember actor = memberRepository.findByTavernIdAndUserId(tavernId, actorUserId)
+                .filter(TavernMember::canUpdateVisibility)
+                .orElseThrow(() -> new TavernAccessDeniedException("Only the Barkeeper can update Tavern visibility"));
+
+        String fallbackCode = visibility == TavernVisibility.PRIVATE ? inviteCodeGenerator.generate() : null;
+        tavern.updateVisibility(visibility, fallbackCode, Instant.now());
 
         Tavern saved = tavernRepository.save(tavern);
         long collaboratorCount = memberRepository.countApprovedCollaborators(tavernId);

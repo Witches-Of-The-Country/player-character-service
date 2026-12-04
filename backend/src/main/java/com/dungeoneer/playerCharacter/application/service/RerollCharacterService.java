@@ -83,8 +83,8 @@ public class RerollCharacterService implements RerollCharacterAbilityScoresUseCa
             throw new CharacterValidationException("UserId is required.");
         }
 
-        PlayerCharacter character = playerCharacterRepository.findById(characterId)
-                .orElseThrow(() -> new CharacterNotFoundException("Character not found: " + characterId));
+        PlayerCharacter character = playerCharacterRepository.findByIdAndUserId(characterId, userId)
+                .orElseThrow(() -> new CharacterNotFoundException("Character not found or access denied: " + characterId));
 
         PlayerCharacter updated = character.withAllowAbilityReroll(allowAbilityReroll);
         PlayerCharacter saved = playerCharacterRepository.save(updated);
