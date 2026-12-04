@@ -122,27 +122,8 @@ public class TavernService implements ManageTavernUseCase {
         Tavern tavern = requireActiveTavern(tavernId);
         TavernMember actor = requireManager(tavernId, actorUserId);
 
-        if (command.visibility() != tavern.getVisibility() && !actor.canUpdateVisibility()) {
-            throw new TavernAccessDeniedException("Only the Barkeeper can update Tavern visibility");
-        }
-
         String fallbackCode = command.visibility() == TavernVisibility.PRIVATE ? inviteCodeGenerator.generate() : null;
         tavern.updateMetadata(command.name(), command.description(), command.visibility(), fallbackCode, Instant.now());
-
-        Tavern saved = tavernRepository.save(tavern);
-        long collaboratorCount = memberRepository.countApprovedCollaborators(tavernId);
-        return toResult(saved, actor, collaboratorCount);
-    }
-
-    @Override
-    public TavernResult updateVisibility(UUID actorUserId, UUID tavernId, TavernVisibility visibility) {
-        Tavern tavern = requireActiveTavern(tavernId);
-        TavernMember actor = memberRepository.findByTavernIdAndUserId(tavernId, actorUserId)
-                .filter(TavernMember::canUpdateVisibility)
-                .orElseThrow(() -> new TavernAccessDeniedException("Only the Barkeeper can update Tavern visibility"));
-
-        String fallbackCode = visibility == TavernVisibility.PRIVATE ? inviteCodeGenerator.generate() : null;
-        tavern.updateVisibility(visibility, fallbackCode, Instant.now());
 
         Tavern saved = tavernRepository.save(tavern);
         long collaboratorCount = memberRepository.countApprovedCollaborators(tavernId);

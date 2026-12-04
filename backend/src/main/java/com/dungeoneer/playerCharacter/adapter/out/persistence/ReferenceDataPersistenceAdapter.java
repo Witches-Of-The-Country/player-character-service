@@ -93,7 +93,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     @Override
     public List<Background> findBackgroundsByRuleset(Ruleset ruleset) {
         List<BackgroundJpaEntity> entities = (ruleset == null)
-                ? backgroundRepository.findAllSrd()
+                ? backgroundRepository.findAll()
                 : backgroundRepository.findByRuleset(ruleset);
         return entities.stream().map(BackgroundJpaEntity::toDomain).toList();
     }
@@ -404,7 +404,6 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         return saved.toDomain();
     }
 
-    @Override
     @CacheEvict(value = {"ref-backgrounds-by-ruleset", "ref-srd-by-id"}, allEntries = true, condition = "#background.ruleset != T(com.dungeoneer.playerCharacter.domain.model.Ruleset).HOMEBREW")
     public Background saveBackground(Background background) {
         BackgroundJpaEntity entity = BackgroundJpaEntity.fromDomain(background);
@@ -519,13 +518,6 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
         if (tavernIds == null || tavernIds.isEmpty()) return List.of();
         return lineageRepository.findTavernLineages(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
                 .stream().map(LineageJpaEntity::toDomain).toList();
-    }
-
-    @Override
-    public List<Background> findTavernBackgrounds(List<UUID> tavernIds, ModerationStatus status, String moduleTag, String q, int limit) {
-        if (tavernIds == null || tavernIds.isEmpty()) return List.of();
-        return backgroundRepository.findTavernBackgrounds(tavernIds, status, normalizeBlank(moduleTag), normalizeBlank(q), PageRequest.of(0, limit))
-                .stream().map(BackgroundJpaEntity::toDomain).toList();
     }
 
     @Override
