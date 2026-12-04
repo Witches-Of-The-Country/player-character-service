@@ -133,27 +133,30 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
 
         EquipmentSlot targetSlot = null;
         if (newEquipped) {
-            List<CharacterItem> existingItems = characterRepository.findItemsByCharacterId(characterId);
+            if (!item.isEquippable()) {
+                throw new IllegalArgumentException("Item " + item.getName() + " is not equippable");
+            }
+            List<CharacterItem> existingItems = new ArrayList<>(characterRepository.findItemsByCharacterId(characterId));
             targetSlot = resolveSlotForItem(item, command.equippedSlot(), existingItems);
             validateSlotCompatibility(item, targetSlot);
 
             Set<UUID> unequippedIds = new HashSet<>();
 
             // 1. Auto-unequip any other item currently in targetSlot
-            for (CharacterItem other : existingItems) {
+            for (CharacterItem other : List.copyOf(existingItems)) {
                 if (!other.getId().equals(characterItemId) && other.isEquipped() && targetSlot.equals(other.getEquippedSlot())) {
-                    characterRepository.saveCharacterItem(other.withEquipped(false, null));
+                    unequipAndMergeStack(characterId, other, characterItemId, existingItems);
                     unequippedIds.add(other.getId());
                 }
             }
 
             // 2. If equipping body armor, ensure no other body armor is equipped
             if (isBodyArmor(item)) {
-                for (CharacterItem other : existingItems) {
+                for (CharacterItem other : List.copyOf(existingItems)) {
                     if (!other.getId().equals(characterItemId) && !unequippedIds.contains(other.getId()) && other.isEquipped()) {
                         Item otherRef = referenceDataRepository.findItemById(other.getItemId()).orElse(null);
                         if (otherRef != null && isBodyArmor(otherRef)) {
-                            characterRepository.saveCharacterItem(other.withEquipped(false, null));
+                            unequipAndMergeStack(characterId, other, characterItemId, existingItems);
                             unequippedIds.add(other.getId());
                         }
                     }
@@ -162,18 +165,18 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
 
             // 3. Two-handed weapon checks
             if (isTwoHandedWeapon(item)) {
-                for (CharacterItem other : existingItems) {
+                for (CharacterItem other : List.copyOf(existingItems)) {
                     if (!other.getId().equals(characterItemId) && !unequippedIds.contains(other.getId()) && other.isEquipped() && EquipmentSlot.LEFT_HAND.equals(other.getEquippedSlot())) {
-                        characterRepository.saveCharacterItem(other.withEquipped(false, null));
+                        unequipAndMergeStack(characterId, other, characterItemId, existingItems);
                         unequippedIds.add(other.getId());
                     }
                 }
             } else if (targetSlot == EquipmentSlot.LEFT_HAND) {
-                for (CharacterItem other : existingItems) {
+                for (CharacterItem other : List.copyOf(existingItems)) {
                     if (!other.getId().equals(characterItemId) && !unequippedIds.contains(other.getId()) && other.isEquipped() && EquipmentSlot.RIGHT_HAND.equals(other.getEquippedSlot())) {
                         Item otherRef = referenceDataRepository.findItemById(other.getItemId()).orElse(null);
                         if (otherRef != null && isTwoHandedWeapon(otherRef)) {
-                            characterRepository.saveCharacterItem(other.withEquipped(false, null));
+                            unequipAndMergeStack(characterId, other, characterItemId, existingItems);
                             unequippedIds.add(other.getId());
                         }
                     }
@@ -199,6 +202,14 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
                     newAttuned,
                     targetSlot
             ));
+        } else if (characterItem.isEquipped() && !newEquipped) {
+            List<CharacterItem> existingItems = new ArrayList<>(characterRepository.findItemsByCharacterId(characterId));
+            unequipAndMergeStack(
+                    characterId,
+                    characterItem.withQuantity(newQuantity).withAttuned(newAttuned),
+                    null,
+                    existingItems
+            );
         } else {
             characterRepository.saveCharacterItem(
                     characterItem.withQuantity(newQuantity).withEquipped(newEquipped, newEquipped ? targetSlot : null).withAttuned(newAttuned)
@@ -301,6 +312,43 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
         );
     }
 
+    private void unequipAndMergeStack(
+            UUID characterId,
+            CharacterItem toUnequip,
+            UUID equippingItemId,
+            List<CharacterItem> existingItems
+    ) {
+        CharacterItem targetStack = existingItems.stream()
+                .filter(ci -> !ci.isEquipped()
+                        && !ci.getId().equals(toUnequip.getId())
+                        && (equippingItemId == null || !ci.getId().equals(equippingItemId))
+                        && ci.getItemId().equals(toUnequip.getItemId()))
+                .findFirst()
+                .orElse(null);
+
+        if (targetStack != null) {
+            CharacterItem merged = targetStack
+                    .withQuantity(targetStack.getQuantity() + toUnequip.getQuantity())
+                    .withAttuned(targetStack.isAttuned() || toUnequip.isAttuned());
+            characterRepository.saveCharacterItem(merged);
+            characterRepository.deleteCharacterItem(toUnequip.getId(), characterId);
+            existingItems.removeIf(ci -> ci.getId().equals(toUnequip.getId()));
+            int idx = existingItems.indexOf(targetStack);
+            if (idx >= 0) {
+                existingItems.set(idx, merged);
+            }
+        } else {
+            CharacterItem unequipped = toUnequip.withEquipped(false, null);
+            characterRepository.saveCharacterItem(unequipped);
+            for (int i = 0; i < existingItems.size(); i++) {
+                if (existingItems.get(i).getId().equals(toUnequip.getId())) {
+                    existingItems.set(i, unequipped);
+                    break;
+                }
+            }
+        }
+    }
+
     private PlayerCharacter getCharacter(UUID characterId, UUID userId) {
         return characterRepository.findByIdAndUserId(characterId, userId)
                 .orElseThrow(() -> new NoSuchElementException("Character not found: " + characterId));
@@ -309,6 +357,9 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
     private EquipmentSlot resolveSlotForItem(Item item, EquipmentSlot requestedSlot, List<CharacterItem> existingItems) {
         if (requestedSlot != null) {
             return requestedSlot;
+        }
+        if (item.getDefaultSlot() != null) {
+            return item.getDefaultSlot();
         }
         if (isShield(item)) {
             return EquipmentSlot.LEFT_HAND;
@@ -341,6 +392,9 @@ public class InventoryService implements ManageInventoryUseCase, UseConsumableUs
     }
 
     private void validateSlotCompatibility(Item item, EquipmentSlot slot) {
+        if (!item.isEquippable()) {
+            throw new IllegalArgumentException("Item " + item.getName() + " is not equippable");
+        }
         if (isBodyArmor(item) && slot != EquipmentSlot.CHEST) {
             throw new IllegalArgumentException("Armor can only be equipped in CHEST slot");
         }

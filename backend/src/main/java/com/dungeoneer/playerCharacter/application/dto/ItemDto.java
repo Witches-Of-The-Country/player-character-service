@@ -1,5 +1,6 @@
 package com.dungeoneer.playerCharacter.application.dto;
 
+import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 
@@ -19,8 +20,28 @@ public record ItemDto(
         String weight,
         String description,
         String source,
-        ItemMechanics mechanicalProperties
+        ItemMechanics mechanicalProperties,
+        EquipmentSlot defaultSlot
 ) {
+    public ItemDto(
+            UUID id,
+            String ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            boolean attunement,
+            String cost,
+            String weight,
+            String description,
+            String source,
+            ItemMechanics mechanicalProperties
+    ) {
+        this(id, ruleset, slug, nameEn, name, itemCategory, itemType, rarity, attunement, cost, weight, description, source, mechanicalProperties, null);
+    }
+
     public ItemDto(
             UUID id,
             String ruleset,
@@ -36,7 +57,7 @@ public record ItemDto(
             String description,
             String source
     ) {
-        this(id, ruleset, slug, nameEn, name, itemCategory, itemType, rarity, attunement, cost, weight, description, source, new com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics());
+        this(id, ruleset, slug, nameEn, name, itemCategory, itemType, rarity, attunement, cost, weight, description, source, new com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics(), null);
     }
 
     public static ItemDto fromDomain(Item item) {
@@ -54,7 +75,8 @@ public record ItemDto(
                 item.getWeight(),
                 item.getDescription(),
                 item.getSource(),
-                item.getMechanicalProperties()
+                item.getMechanicalProperties(),
+                item.getDefaultSlot()
         );
     }
 }

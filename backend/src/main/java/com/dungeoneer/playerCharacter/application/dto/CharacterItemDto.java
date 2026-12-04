@@ -26,8 +26,35 @@ public record CharacterItemDto(
         String cost,
         String slug,
         String ruleset,
-        double weightKg
+        double weightKg,
+        EquipmentSlot defaultSlot
 ) {
+    public CharacterItemDto(
+            UUID id,
+            UUID characterId,
+            UUID itemId,
+            String name,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            boolean requiresAttunement,
+            String weight,
+            int quantity,
+            boolean equipped,
+            EquipmentSlot equippedSlot,
+            boolean attuned,
+            Object mechanicalProperties,
+            String description,
+            String cost,
+            String slug,
+            String ruleset,
+            double weightKg
+    ) {
+        this(id, characterId, itemId, name, itemCategory, itemType, rarity, requiresAttunement, weight, quantity,
+                equipped, equippedSlot, attuned, mechanicalProperties, description, cost, slug, ruleset,
+                weightKg, null);
+    }
+
     public CharacterItemDto(
             UUID id,
             UUID characterId,
@@ -50,7 +77,7 @@ public record CharacterItemDto(
     ) {
         this(id, characterId, itemId, name, itemCategory, itemType, rarity, requiresAttunement, weight, quantity,
                 equipped, equippedSlot, attuned, mechanicalProperties, description, cost, slug, ruleset,
-                ItemWeightParser.parseToKg(weight));
+                ItemWeightParser.parseToKg(weight), null);
     }
 
     public CharacterItemDto(
@@ -92,7 +119,8 @@ public record CharacterItemDto(
                 item != null ? item.getCost() : "",
                 item != null ? item.getSlug() : "",
                 item != null && item.getRuleset() != null ? item.getRuleset().name() : "",
-                ItemWeightParser.parseToKg(rawWeight)
+                ItemWeightParser.parseToKg(rawWeight),
+                item != null ? item.getDefaultSlot() : null
         );
     }
 }

@@ -1,6 +1,7 @@
 package com.dungeoneer.playerCharacter.application.dto;
 
 import com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics;
+import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -36,7 +37,9 @@ public record CreateHomebrewItemRequest(
         @Size(max = 4000, message = "Description cannot exceed 4000 characters")
         String description,
 
-        HomebrewItemMechanicsRequest mechanicalProperties
+        HomebrewItemMechanicsRequest mechanicalProperties,
+
+        EquipmentSlot defaultSlot
 ) {
     public CreateHomebrewItemRequest(
             String name,
@@ -49,7 +52,22 @@ public record CreateHomebrewItemRequest(
             String weight,
             String description
     ) {
-        this(name, nameEn, itemCategory, itemType, rarity, attunement, cost, weight, description, null);
+        this(name, nameEn, itemCategory, itemType, rarity, attunement, cost, weight, description, null, null);
+    }
+
+    public CreateHomebrewItemRequest(
+            String name,
+            String nameEn,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            Boolean attunement,
+            String cost,
+            String weight,
+            String description,
+            HomebrewItemMechanicsRequest mechanicalProperties
+    ) {
+        this(name, nameEn, itemCategory, itemType, rarity, attunement, cost, weight, description, mechanicalProperties, null);
     }
 
     public ItemMechanics resolveMechanicalProperties() {

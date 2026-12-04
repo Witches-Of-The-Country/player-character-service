@@ -304,6 +304,79 @@ class HomebrewServiceTest {
     }
 
     @Test
+    @DisplayName("createItem should persist defaultSlot for EQUIPMENT items")
+    void shouldCreateItemWithDefaultSlot() {
+        CreateHomebrewItemRequest request = new CreateHomebrewItemRequest(
+                "Manto das Sombras",
+                "Shadow Cloak",
+                "EQUIPMENT",
+                "Capa",
+                "RARE",
+                true,
+                "500 po",
+                "0.5 kg",
+                "Um manto sombrio.",
+                null,
+                com.dungeoneer.playerCharacter.domain.model.EquipmentSlot.CLOAK
+        );
+
+        when(repository.saveItem(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ItemDto result = homebrewService.createItem(ownerId, request);
+
+        assertThat(result).isNotNull();
+        assertThat(result.defaultSlot()).isEqualTo(com.dungeoneer.playerCharacter.domain.model.EquipmentSlot.CLOAK);
+    }
+
+    @Test
+    @DisplayName("createItem should reject MISC item when defaultSlot is provided")
+    void shouldRejectMiscItemWithDefaultSlot() {
+        CreateHomebrewItemRequest request = new CreateHomebrewItemRequest(
+                "Kit de Alquimista Especial",
+                "Special Alchemist Kit",
+                "MISC",
+                "Kit",
+                "COMMON",
+                false,
+                "50 po",
+                "2 kg",
+                "Kit não equipável.",
+                null,
+                com.dungeoneer.playerCharacter.domain.model.EquipmentSlot.CHEST
+        );
+
+        assertThatThrownBy(() -> homebrewService.createItem(ownerId, request))
+                .isInstanceOf(com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException.class)
+                .hasMessageContaining("MISC");
+    }
+
+    @Test
+    @DisplayName("createItem should allow MISC item without defaultSlot")
+    void shouldCreateMiscItemWithoutDefaultSlot() {
+        CreateHomebrewItemRequest request = new CreateHomebrewItemRequest(
+                "Foco Arcano Rúnico",
+                "Runic Arcane Focus",
+                "MISC",
+                "Foco de Conjuração",
+                "UNCOMMON",
+                false,
+                "25 po",
+                "0.5 kg",
+                "Foco arcano portátil.",
+                null,
+                null
+        );
+
+        when(repository.saveItem(any(Item.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ItemDto result = homebrewService.createItem(ownerId, request);
+
+        assertThat(result).isNotNull();
+        assertThat(result.itemCategory()).isEqualTo("MISC");
+        assertThat(result.defaultSlot()).isNull();
+    }
+
+    @Test
     @DisplayName("ItemJpaEntity should deserialize legacy JSON without type discriminator")
     void shouldDeserializeLegacyItemWithoutType() {
         String legacyJson = "{\"damageRolls\":[{\"diceFormula\":\"1d6\",\"damageType\":\"PIERCING\"}],\"versatileDice\":null,\"magicBonus\":0,\"properties\":[\"FINESSE\"]}";

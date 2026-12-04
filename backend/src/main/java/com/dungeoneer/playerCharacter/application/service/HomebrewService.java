@@ -180,6 +180,11 @@ public class HomebrewService implements CreateHomebrewUseCase {
             throw new CharacterValidationException("Item creation payload cannot be null");
         }
 
+        String category = request.itemCategory().toUpperCase();
+        if ("MISC".equals(category) && request.defaultSlot() != null) {
+            throw new CharacterValidationException("MISC items are not equippable and cannot have a default slot");
+        }
+
         UUID id = UUID.randomUUID();
         String slug = toSlug(request.name());
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : slug;
@@ -191,7 +196,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 slug,
                 nameEn,
                 request.name(),
-                request.itemCategory().toUpperCase(),
+                category,
                 request.itemType(),
                 rarity,
                 request.isAttunement(),
@@ -200,7 +205,8 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 ownerId,
-                request.resolveMechanicalProperties()
+                request.resolveMechanicalProperties(),
+                request.defaultSlot()
         );
 
         Item saved = repository.saveItem(item);
@@ -559,6 +565,11 @@ public class HomebrewService implements CreateHomebrewUseCase {
         }
         verifyOwnership(ownerId, existing.getOwnerId(), "item");
 
+        String category = request.itemCategory().toUpperCase();
+        if ("MISC".equals(category) && request.defaultSlot() != null) {
+            throw new CharacterValidationException("MISC items are not equippable and cannot have a default slot");
+        }
+
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
         String rarity = (request.rarity() != null && !request.rarity().isBlank()) ? request.rarity().toUpperCase() : existing.getRarity();
 
@@ -568,7 +579,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 existing.getSlug(),
                 nameEn,
                 request.name(),
-                request.itemCategory().toUpperCase(),
+                category,
                 request.itemType(),
                 rarity,
                 request.isAttunement(),
@@ -577,7 +588,8 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 existing.getOwnerId() != null ? existing.getOwnerId() : ownerId,
-                request.resolveMechanicalProperties()
+                request.resolveMechanicalProperties(),
+                request.defaultSlot()
         );
 
         Item saved = repository.saveItem(updated);

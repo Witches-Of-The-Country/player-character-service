@@ -20,7 +20,7 @@ public interface SpringDataItemRepository extends JpaRepository<ItemJpaEntity, U
               SELECT 1 FROM unnest(string_to_array(UPPER(CAST(:categoriesStr AS VARCHAR)), ',')) cat
               WHERE UPPER(i.item_category) = cat
                  OR UPPER(i.item_type) ILIKE CONCAT('%', cat, '%')
-                 OR (cat IN ('EQUIPMENT', 'ADVENTURING_GEAR') AND (UPPER(i.item_category) IN ('EQUIPMENT', 'ADVENTURING_GEAR') OR UPPER(i.item_type) ILIKE '%equipamento%' OR UPPER(i.item_type) ILIKE '%ferramenta%' OR UPPER(i.item_type) ILIKE '%kit%'))
+                 OR (cat IN ('EQUIPMENT', 'ADVENTURING_GEAR') AND UPPER(i.item_category) <> 'MISC' AND (UPPER(i.item_category) IN ('EQUIPMENT', 'ADVENTURING_GEAR') OR UPPER(i.item_type) ILIKE '%equipamento%' OR UPPER(i.item_type) ILIKE '%ferramenta%' OR UPPER(i.item_type) ILIKE '%kit%'))
                  OR (cat IN ('POTION', 'CONSUMABLE') AND (UPPER(i.item_category) IN ('POTION', 'CONSUMABLE') OR UPPER(i.item_type) ILIKE '%poção%' OR UPPER(i.item_type) ILIKE '%potion%'))
                  OR (cat = 'WONDROUS' AND (UPPER(i.item_category) = 'WONDROUS' OR UPPER(i.item_type) ILIKE '%maravilhoso%' OR UPPER(i.item_type) ILIKE '%wondrous%'))
                  OR (cat = 'RING' AND (UPPER(i.item_category) = 'RING' OR UPPER(i.item_type) ILIKE '%anel%' OR UPPER(i.item_type) ILIKE '%ring%'))

@@ -387,4 +387,124 @@ class InventoryServiceTest {
                 !ci.getId().equals(charDaggerStackId) && ci.isEquipped() && ci.getQuantity() == 1 && ci.getEquippedSlot() == EquipmentSlot.RIGHT_HAND
         ));
     }
+
+    @Test
+    @DisplayName("Should merge into existing unequipped stack when unequipping an identical item")
+    void shouldMergeIntoExistingUnequippedStackWhenUnequipping() {
+        UUID daggerId = UUID.randomUUID();
+        Item dagger = new Item(
+                daggerId, Ruleset.SRD_2024, "dagger", "Dagger", "Adaga",
+                "WEAPON", "Arma Simples", "Common", false, "2 po", "0,5 kg", "Light, Finesse", "SRD", null,
+                new WeaponMechanics(List.of(new DamageRoll("1d4", DamageType.PIERCING)), null, 0, List.of(WeaponProperty.LIGHT, WeaponProperty.FINESSE))
+        );
+
+        UUID unequippedId = UUID.randomUUID();
+        UUID equippedId = UUID.randomUUID();
+        CharacterItem unequippedStack = new CharacterItem(unequippedId, characterId, daggerId, 1, false, false, null);
+        CharacterItem equippedDagger = new CharacterItem(equippedId, characterId, daggerId, 1, true, false, EquipmentSlot.RIGHT_HAND);
+
+        when(characterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(character));
+        when(characterRepository.findCharacterItemByIdAndCharacterId(equippedId, characterId)).thenReturn(Optional.of(equippedDagger));
+        when(referenceDataRepository.findItemById(daggerId)).thenReturn(Optional.of(dagger));
+        when(characterRepository.findItemsByCharacterId(characterId)).thenReturn(List.of(unequippedStack, equippedDagger));
+        when(sheetHydrator.hydrate(any(PlayerCharacter.class))).thenReturn(mock(CharacterSheetResult.class));
+
+        inventoryService.updateItem(
+                characterId,
+                userId,
+                equippedId,
+                new UpdateCharacterItemCommand(false, null, false, null)
+        );
+
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                ci.getId().equals(unequippedId) && !ci.isEquipped() && ci.getQuantity() == 2
+        ));
+        verify(characterRepository).deleteCharacterItem(equippedId, characterId);
+    }
+
+    @Test
+    @DisplayName("Should merge auto-unequipped item into existing unequipped stack on slot conflict")
+    void shouldMergeAutoUnequippedItemIntoExistingUnequippedStackOnSlotConflict() {
+        UUID daggerId = UUID.randomUUID();
+        UUID longswordId = UUID.randomUUID();
+        Item longsword = new Item(
+                longswordId, Ruleset.SRD_2024, "longsword", "Longsword", "Espada Longa",
+                "WEAPON", "Arma Marcial", "Common", false, "15 po", "1,5 kg", "Versatile", "SRD", null,
+                new WeaponMechanics(List.of(new DamageRoll("1d8", DamageType.SLASHING)), "1d10", 0, List.of(WeaponProperty.VERSATILE))
+        );
+
+        UUID unequippedDaggerId = UUID.randomUUID();
+        UUID equippedDaggerId = UUID.randomUUID();
+        UUID unequippedLongswordId = UUID.randomUUID();
+        CharacterItem unequippedDagger = new CharacterItem(unequippedDaggerId, characterId, daggerId, 1, false, false, null);
+        CharacterItem equippedDagger = new CharacterItem(equippedDaggerId, characterId, daggerId, 1, true, false, EquipmentSlot.RIGHT_HAND);
+        CharacterItem unequippedLongsword = new CharacterItem(unequippedLongswordId, characterId, longswordId, 1, false, false, null);
+
+        when(characterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(character));
+        when(characterRepository.findCharacterItemByIdAndCharacterId(unequippedLongswordId, characterId)).thenReturn(Optional.of(unequippedLongsword));
+        when(referenceDataRepository.findItemById(longswordId)).thenReturn(Optional.of(longsword));
+        when(characterRepository.findItemsByCharacterId(characterId)).thenReturn(List.of(unequippedDagger, equippedDagger, unequippedLongsword));
+        when(sheetHydrator.hydrate(any(PlayerCharacter.class))).thenReturn(mock(CharacterSheetResult.class));
+
+        inventoryService.updateItem(
+                characterId,
+                userId,
+                unequippedLongswordId,
+                new UpdateCharacterItemCommand(true, EquipmentSlot.RIGHT_HAND, false, null)
+        );
+
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                ci.getId().equals(unequippedDaggerId) && !ci.isEquipped() && ci.getQuantity() == 2
+        ));
+        verify(characterRepository).deleteCharacterItem(equippedDaggerId, characterId);
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                ci.getId().equals(unequippedLongswordId) && ci.isEquipped() && ci.getEquippedSlot() == EquipmentSlot.RIGHT_HAND
+        ));
+    }
+
+    @Test
+    @DisplayName("Should reject equipping a MISC item")
+    void shouldRejectEquippingMiscItem() {
+        UUID focusId = UUID.randomUUID();
+        Item arcaneFocus = new Item(
+                focusId, Ruleset.SRD_2024, "arcane-focus-crystal-2024", "Arcane Focus (Crystal)", "Foco Arcano (Cristal)",
+                "MISC", "Foco de Conjuração", "COMMON", false, "10 po", "0,5 kg", "Foco", "SRD", null, null, null
+        );
+        UUID charFocusId = UUID.randomUUID();
+        CharacterItem charFocus = new CharacterItem(charFocusId, characterId, focusId, 1, false, false, null);
+
+        when(characterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(character));
+        when(characterRepository.findCharacterItemByIdAndCharacterId(charFocusId, characterId)).thenReturn(Optional.of(charFocus));
+        when(referenceDataRepository.findItemById(focusId)).thenReturn(Optional.of(arcaneFocus));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+                inventoryService.updateItem(characterId, userId, charFocusId, new UpdateCharacterItemCommand(true, null, false, 1))
+        );
+        verify(characterRepository, never()).saveCharacterItem(any());
+    }
+
+    @Test
+    @DisplayName("Should use item defaultSlot when requestedSlot is null")
+    void shouldUseItemDefaultSlotWhenRequestedSlotIsNull() {
+        UUID glovesId = UUID.randomUUID();
+        Item customGloves = new Item(
+                glovesId, Ruleset.HOMEBREW, "custom-wraps", "Custom Wraps", "Bandagens Místicas",
+                "EQUIPMENT", "Equipamento", "UNCOMMON", false, "100 po", "0,5 kg", "Slot luvas", "HOMEBREW", userId,
+                new EmptyItemMechanics(), EquipmentSlot.GLOVES
+        );
+        UUID charGlovesId = UUID.randomUUID();
+        CharacterItem charGloves = new CharacterItem(charGlovesId, characterId, glovesId, 1, false, false, null);
+
+        when(characterRepository.findByIdAndUserId(characterId, userId)).thenReturn(Optional.of(character));
+        when(characterRepository.findCharacterItemByIdAndCharacterId(charGlovesId, characterId)).thenReturn(Optional.of(charGloves));
+        when(referenceDataRepository.findItemById(glovesId)).thenReturn(Optional.of(customGloves));
+        when(characterRepository.findItemsByCharacterId(characterId)).thenReturn(List.of(charGloves));
+        when(sheetHydrator.hydrate(any(PlayerCharacter.class))).thenReturn(mock(CharacterSheetResult.class));
+
+        inventoryService.updateItem(characterId, userId, charGlovesId, new UpdateCharacterItemCommand(true, null, false, 1));
+
+        verify(characterRepository).saveCharacterItem(argThat(ci ->
+                ci.getId().equals(charGlovesId) && ci.isEquipped() && ci.getEquippedSlot() == EquipmentSlot.GLOVES
+        ));
+    }
 }

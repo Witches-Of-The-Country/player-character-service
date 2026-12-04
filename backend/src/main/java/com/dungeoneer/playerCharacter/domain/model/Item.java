@@ -22,6 +22,7 @@ public class Item {
     private final String source;
     private final UUID ownerId;
     private final ItemMechanics mechanicalProperties;
+    private final EquipmentSlot defaultSlot;
 
     public Item(
             UUID id,
@@ -39,6 +40,44 @@ public class Item {
             String source,
             UUID ownerId,
             ItemMechanics mechanicalProperties
+    ) {
+        this(
+                id,
+                ruleset,
+                slug,
+                nameEn,
+                name,
+                itemCategory,
+                itemType,
+                rarity,
+                attunement,
+                cost,
+                weight,
+                description,
+                source,
+                ownerId,
+                mechanicalProperties,
+                null
+        );
+    }
+
+    public Item(
+            UUID id,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            boolean attunement,
+            String cost,
+            String weight,
+            String description,
+            String source,
+            UUID ownerId,
+            ItemMechanics mechanicalProperties,
+            EquipmentSlot defaultSlot
     ) {
         if (id == null) {
             throw new CharacterValidationException("Item id cannot be null");
@@ -74,6 +113,7 @@ public class Item {
         this.source = source != null ? source.trim() : "SRD";
         this.ownerId = ownerId;
         this.mechanicalProperties = mechanicalProperties != null ? mechanicalProperties : new EmptyItemMechanics();
+        this.defaultSlot = "MISC".equals(this.itemCategory) ? null : defaultSlot;
     }
 
     public Item(
@@ -169,6 +209,14 @@ public class Item {
 
     public ItemMechanics getMechanicalProperties() {
         return mechanicalProperties;
+    }
+
+    public EquipmentSlot getDefaultSlot() {
+        return defaultSlot;
+    }
+
+    public boolean isEquippable() {
+        return !"MISC".equalsIgnoreCase(this.itemCategory);
     }
 
     @Override

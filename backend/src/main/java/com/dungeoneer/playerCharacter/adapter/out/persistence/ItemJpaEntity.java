@@ -7,6 +7,7 @@ import com.dungeoneer.playerCharacter.domain.model.ConsumableMechanics;
 import com.dungeoneer.playerCharacter.domain.model.DamageRoll;
 import com.dungeoneer.playerCharacter.domain.model.DamageType;
 import com.dungeoneer.playerCharacter.domain.model.EmptyItemMechanics;
+import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.ItemMechanics;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
@@ -89,6 +90,10 @@ public class ItemJpaEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     private String mechanicalProperties = "{}";
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "default_slot", length = 32)
+    private EquipmentSlot defaultSlot;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -117,6 +122,27 @@ public class ItemJpaEntity {
             UUID ownerId,
             String mechanicalProperties
     ) {
+        this(id, ruleset, slug, nameEn, name, itemCategory, itemType, rarity, attunement, cost, weight, description, source, ownerId, mechanicalProperties, null);
+    }
+
+    public ItemJpaEntity(
+            UUID id,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String itemCategory,
+            String itemType,
+            String rarity,
+            boolean attunement,
+            String cost,
+            String weight,
+            String description,
+            String source,
+            UUID ownerId,
+            String mechanicalProperties,
+            EquipmentSlot defaultSlot
+    ) {
         this.id = id;
         this.ruleset = ruleset;
         this.slug = slug;
@@ -132,6 +158,7 @@ public class ItemJpaEntity {
         this.source = source != null ? source : "SRD";
         this.ownerId = ownerId;
         this.mechanicalProperties = mechanicalProperties != null ? mechanicalProperties : "{}";
+        this.defaultSlot = defaultSlot;
     }
 
     public static ItemJpaEntity fromDomain(Item item) {
@@ -151,7 +178,8 @@ public class ItemJpaEntity {
                 item.getDescription(),
                 item.getSource(),
                 item.getOwnerId(),
-                json
+                json,
+                item.getDefaultSlot()
         );
     }
 
@@ -172,7 +200,8 @@ public class ItemJpaEntity {
                 this.description,
                 this.source,
                 this.ownerId,
-                mechanics
+                mechanics,
+                this.defaultSlot
         );
     }
 
