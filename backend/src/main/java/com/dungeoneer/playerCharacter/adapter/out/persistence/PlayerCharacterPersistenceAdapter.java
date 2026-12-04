@@ -45,7 +45,7 @@ public class PlayerCharacterPersistenceAdapter implements PlayerCharacterReposit
                 .map(entity -> {
                     List<CharacterItem> items = findItemsByCharacterId(id);
                     List<CharacterFeat> feats = findFeatsByCharacterId(id);
-                    PlayerCharacter domain = entity.toDomain();
+                    PlayerCharacter domain = entity.toDomainWithoutCollections();
                     return domain.withItems(items).withFeats(feats);
                 });
     }
@@ -56,7 +56,7 @@ public class PlayerCharacterPersistenceAdapter implements PlayerCharacterReposit
                 .map(entity -> {
                     List<CharacterItem> items = findItemsByCharacterId(id);
                     List<CharacterFeat> feats = findFeatsByCharacterId(id);
-                    PlayerCharacter domain = entity.toDomain();
+                    PlayerCharacter domain = entity.toDomainWithoutCollections();
                     return domain.withItems(items).withFeats(feats);
                 });
     }
@@ -64,7 +64,7 @@ public class PlayerCharacterPersistenceAdapter implements PlayerCharacterReposit
     @Override
     public List<PlayerCharacter> findAllByUserIdOrderByUpdatedAtDesc(UUID userId) {
         return repository.findAllByUserIdOrderByUpdatedAtDesc(userId).stream()
-                .map(PlayerCharacterJpaEntity::toDomain)
+                .map(PlayerCharacterJpaEntity::toDomainWithoutCollections)
                 .toList();
     }
 

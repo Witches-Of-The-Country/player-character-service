@@ -14,10 +14,14 @@ import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Spell;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 public interface ReferenceDataRepository {
 
@@ -40,6 +44,43 @@ public interface ReferenceDataRepository {
     Optional<Feat> findFeatById(UUID id);
 
     Optional<Subclass> findSubclassById(UUID id);
+
+    default Map<UUID, Item> findItemsByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findItemById);
+    }
+
+    default Map<UUID, Feat> findFeatsByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findFeatById);
+    }
+
+    default Map<UUID, Archetype> findArchetypesByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findArchetypeById);
+    }
+
+    default Map<UUID, Subclass> findSubclassesByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findSubclassById);
+    }
+
+    default Map<UUID, Lineage> findLineagesByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findLineageById);
+    }
+
+    default Map<UUID, Background> findBackgroundsByIds(Collection<UUID> ids) {
+        return batchByIdFallback(ids, this::findBackgroundById);
+    }
+
+    private static <T> Map<UUID, T> batchByIdFallback(Collection<UUID> ids, Function<UUID, Optional<T>> singleFinder) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, T> result = new LinkedHashMap<>();
+        for (UUID id : ids) {
+            if (id != null && !result.containsKey(id)) {
+                singleFinder.apply(id).ifPresent(val -> result.put(id, val));
+            }
+        }
+        return result;
+    }
 
     default List<Subclass> findSubclassesByArchetypeId(UUID archetypeId) {
         return findSubclassesByArchetypeId(archetypeId, null, null);

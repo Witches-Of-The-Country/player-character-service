@@ -75,33 +75,45 @@ public class CharacterSheetHydrator {
     }
 
     public CharacterSheetResult hydrate(PlayerCharacter character) {
-        Archetype archetype = null;
-        if (!character.getClassProgressions().isEmpty()) {
-            UUID archetypeId = character.getClassProgressions().get(0).getArchetypeId();
-            archetype = referenceDataRepository.findArchetypeById(archetypeId).orElse(null);
-        }
+        return hydrate(character, null);
+    }
+
+    public CharacterSheetResult hydrate(PlayerCharacter character, List<CharacterSpellSlotDto> preloadedSpellSlots) {
+        List<UUID> archetypeIds = character.getClassProgressions().stream()
+                .map(com.dungeoneer.playerCharacter.domain.model.ClassProgression::getArchetypeId)
+                .toList();
+        List<UUID> subclassIds = character.getClassProgressions().stream()
+                .map(com.dungeoneer.playerCharacter.domain.model.ClassProgression::getSubclassId)
+                .toList();
+        List<UUID> itemIds = character.getItems().stream()
+                .map(CharacterItem::getItemId)
+                .toList();
+        List<UUID> featIds = character.getFeats().stream()
+                .map(CharacterFeat::getFeatId)
+                .toList();
+
+        Map<UUID, Archetype> archetypeMap = ReferenceBatchHelper.resolve(
+                archetypeIds, referenceDataRepository::findArchetypesByIds, referenceDataRepository::findArchetypeById);
+        Map<UUID, Subclass> subclassMap = ReferenceBatchHelper.resolve(
+                subclassIds, referenceDataRepository::findSubclassesByIds, referenceDataRepository::findSubclassById);
+        Map<UUID, Item> itemMap = ReferenceBatchHelper.resolve(
+                itemIds, referenceDataRepository::findItemsByIds, referenceDataRepository::findItemById);
+        Map<UUID, Feat> featMap = ReferenceBatchHelper.resolve(
+                featIds, referenceDataRepository::findFeatsByIds, referenceDataRepository::findFeatById);
+
+        Archetype archetype = !character.getClassProgressions().isEmpty()
+                ? archetypeMap.get(character.getClassProgressions().get(0).getArchetypeId())
+                : null;
 
         Lineage lineage = referenceDataRepository.findLineageById(character.getLineageId()).orElse(null);
         Background background = referenceDataRepository.findBackgroundById(character.getBackgroundId()).orElse(null);
 
-        Map<UUID, Item> itemMap = new LinkedHashMap<>();
-        for (CharacterItem ci : character.getItems()) {
-            referenceDataRepository.findItemById(ci.getItemId()).ifPresent(it -> itemMap.put(ci.getItemId(), it));
-        }
-
-        Map<UUID, Feat> featMap = new LinkedHashMap<>();
-        for (CharacterFeat cf : character.getFeats()) {
-            referenceDataRepository.findFeatById(cf.getFeatId()).ifPresent(f -> featMap.put(cf.getFeatId(), f));
-        }
-
         List<CharacterClassSummaryDto> classes = new ArrayList<>();
         for (com.dungeoneer.playerCharacter.domain.model.ClassProgression cp : character.getClassProgressions()) {
-            Archetype arch = referenceDataRepository.findArchetypeById(cp.getArchetypeId()).orElse(null);
+            Archetype arch = archetypeMap.get(cp.getArchetypeId());
             String cName = arch != null ? arch.getName() : "Unknown";
             String hitDie = arch != null && arch.getHitDice() != null ? arch.getHitDice().name() : "D8";
-            Subclass sc = cp.getSubclassId() != null
-                    ? referenceDataRepository.findSubclassById(cp.getSubclassId()).orElse(null)
-                    : null;
+            Subclass sc = cp.getSubclassId() != null ? subclassMap.get(cp.getSubclassId()) : null;
             String scName = sc != null ? sc.getName() : null;
 
             SpellcastingType effectiveCastingType = (sc != null && sc.getSpellcastingType() != null && sc.getSpellcastingType() != SpellcastingType.NONE)
@@ -130,8 +142,11 @@ public class CharacterSheetHydrator {
             ));
         }
 
-        List<CharacterSpellSlotDto> spellSlots = spellSlotRepository != null
-                ? spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(character.getId())
+        List<CharacterSpellSlotDto> spellSlots;
+        if (preloadedSpellSlots != null) {
+            spellSlots = preloadedSpellSlots;
+        } else if (spellSlotRepository != null) {
+            spellSlots = spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(character.getId())
                     .stream()
                     .map(e -> new CharacterSpellSlotDto(
                             e.getId(),
@@ -142,8 +157,10 @@ public class CharacterSheetHydrator {
                             Math.max(0, e.getSlotsMax() - e.getSlotsUsed()),
                             e.isManualOverride()
                     ))
-                    .toList()
-                : Collections.emptyList();
+                    .toList();
+        } else {
+            spellSlots = Collections.emptyList();
+        }
 
         CombatStateDto combatState = statusEffectService != null
                 ? statusEffectService.computeCombatStateForCharacter(character.getId())

@@ -2,6 +2,7 @@ package com.dungeoneer.playerCharacter.application.service;
 
 import com.dungeoneer.playerCharacter.application.dto.CharacterClassSummaryDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterSheetResult;
+import com.dungeoneer.playerCharacter.application.dto.CharacterSpellSlotDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterSummaryResult;
 import com.dungeoneer.playerCharacter.application.port.in.GetCharacterUseCase;
 import com.dungeoneer.playerCharacter.application.port.in.ListCharactersUseCase;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -57,18 +59,42 @@ public class CharacterQueryService implements GetCharacterUseCase, ListCharacter
         PlayerCharacter character = playerCharacterRepository.findByIdAndUserId(characterId, userId)
                 .orElseThrow(() -> new CharacterNotFoundException("Character not found or access denied: " + characterId));
 
-        if (spellSlotSyncService != null) {
-            spellSlotSyncService.syncSlotsIfEmpty(character);
-        }
+        List<CharacterSpellSlotDto> syncedSlots = spellSlotSyncService != null
+                ? spellSlotSyncService.syncSlotsIfEmpty(character)
+                : null;
 
-        return characterSheetHydrator.hydrate(character);
+        return characterSheetHydrator.hydrate(character, syncedSlots);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<CharacterSummaryResult> listCharacters(UUID userId) {
         List<PlayerCharacter> characters = playerCharacterRepository.findAllByUserIdOrderByUpdatedAtDesc(userId);
-        List<CharacterSummaryResult> summaries = new ArrayList<>();
+        if (characters.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> archetypeIds = characters.stream()
+                .flatMap(c -> c.getClassProgressions().stream())
+                .map(ClassProgression::getArchetypeId)
+                .toList();
+        List<UUID> subclassIds = characters.stream()
+                .flatMap(c -> c.getClassProgressions().stream())
+                .map(ClassProgression::getSubclassId)
+                .toList();
+        List<UUID> lineageIds = characters.stream().map(PlayerCharacter::getLineageId).toList();
+        List<UUID> backgroundIds = characters.stream().map(PlayerCharacter::getBackgroundId).toList();
+
+        Map<UUID, Archetype> archetypeMap = ReferenceBatchHelper.resolve(
+                archetypeIds, referenceDataRepository::findArchetypesByIds, referenceDataRepository::findArchetypeById);
+        Map<UUID, Subclass> subclassMap = ReferenceBatchHelper.resolve(
+                subclassIds, referenceDataRepository::findSubclassesByIds, referenceDataRepository::findSubclassById);
+        Map<UUID, Lineage> lineageMap = ReferenceBatchHelper.resolve(
+                lineageIds, referenceDataRepository::findLineagesByIds, referenceDataRepository::findLineageById);
+        Map<UUID, Background> backgroundMap = ReferenceBatchHelper.resolve(
+                backgroundIds, referenceDataRepository::findBackgroundsByIds, referenceDataRepository::findBackgroundById);
+
+        List<CharacterSummaryResult> summaries = new ArrayList<>(characters.size());
 
         for (PlayerCharacter c : characters) {
             String primaryClassName = "Unknown";
@@ -76,15 +102,11 @@ public class CharacterQueryService implements GetCharacterUseCase, ListCharacter
             List<CharacterClassSummaryDto> classes = new ArrayList<>();
 
             for (ClassProgression cp : c.getClassProgressions()) {
-                Archetype arch = referenceDataRepository.findArchetypeById(cp.getArchetypeId()).orElse(null);
+                Archetype arch = archetypeMap.get(cp.getArchetypeId());
                 String cName = arch != null ? arch.getName() : "Unknown";
                 String hitDie = arch != null && arch.getHitDice() != null ? arch.getHitDice().name() : "D8";
-                String scName = null;
-                if (cp.getSubclassId() != null) {
-                    scName = referenceDataRepository.findSubclassById(cp.getSubclassId())
-                            .map(Subclass::getName)
-                            .orElse(null);
-                }
+                Subclass sc = cp.getSubclassId() != null ? subclassMap.get(cp.getSubclassId()) : null;
+                String scName = sc != null ? sc.getName() : null;
                 classes.add(new CharacterClassSummaryDto(
                         cp.getId(),
                         cName,
@@ -101,13 +123,11 @@ public class CharacterQueryService implements GetCharacterUseCase, ListCharacter
                 primarySubclassName = classes.get(0).subclassName();
             }
 
-            String lineageName = referenceDataRepository.findLineageById(c.getLineageId())
-                    .map(Lineage::getName)
-                    .orElse("Unknown");
+            Lineage lineage = c.getLineageId() != null ? lineageMap.get(c.getLineageId()) : null;
+            String lineageName = lineage != null ? lineage.getName() : "Unknown";
 
-            String backgroundName = referenceDataRepository.findBackgroundById(c.getBackgroundId())
-                    .map(Background::getName)
-                    .orElse("Unknown");
+            Background background = c.getBackgroundId() != null ? backgroundMap.get(c.getBackgroundId()) : null;
+            String backgroundName = background != null ? background.getName() : "Unknown";
 
             summaries.add(new CharacterSummaryResult(
                     c.getId(),

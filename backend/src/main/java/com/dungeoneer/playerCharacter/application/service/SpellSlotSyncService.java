@@ -50,10 +50,7 @@ public class SpellSlotSyncService {
         if (!existing.isEmpty()) {
             return existing.stream().map(this::toDto).toList();
         }
-        if (!hasAnySpellcastingClass(character)) {
-            return List.of();
-        }
-        return syncSlots(character);
+        return syncSlotsInternal(character, existing, true);
     }
 
     public List<CharacterSpellSlotDto> resetSlots(PlayerCharacter character) {
@@ -69,14 +66,35 @@ public class SpellSlotSyncService {
         if (character == null || character.getId() == null) {
             return List.of();
         }
+        List<CharacterSpellSlotJpaEntity> existing =
+                spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(character.getId());
+        return syncSlotsInternal(character, existing, false);
+    }
+
+    private List<CharacterSpellSlotDto> syncSlotsInternal(
+            PlayerCharacter character,
+            List<CharacterSpellSlotJpaEntity> existing,
+            boolean skipIfNonCaster
+    ) {
         UUID characterId = character.getId();
         RulesEngine rulesEngine = RulesEngine.forRuleset(character.getRuleset());
+
+        List<UUID> archetypeIds = character.getClassProgressions().stream()
+                .map(ClassProgression::getArchetypeId)
+                .toList();
+        List<UUID> subclassIds = character.getClassProgressions().stream()
+                .map(ClassProgression::getSubclassId)
+                .toList();
+        Map<UUID, Archetype> archetypeMap = ReferenceBatchHelper.resolve(
+                archetypeIds, referenceDataRepository::findArchetypesByIds, referenceDataRepository::findArchetypeById);
+        Map<UUID, Subclass> subclassMap = ReferenceBatchHelper.resolve(
+                subclassIds, referenceDataRepository::findSubclassesByIds, referenceDataRepository::findSubclassById);
 
         List<RulesEngine.CasterProgression> casterProgressions = new ArrayList<>();
         int warlockLevel = 0;
 
         for (ClassProgression cp : character.getClassProgressions()) {
-            SpellcastingType effectiveType = resolveEffectiveSpellcastingType(cp);
+            SpellcastingType effectiveType = resolveEffectiveSpellcastingType(cp, archetypeMap, subclassMap);
             if (effectiveType == SpellcastingType.PACT) {
                 warlockLevel += cp.getClassLevel();
             } else if (effectiveType != SpellcastingType.NONE) {
@@ -84,11 +102,12 @@ public class SpellSlotSyncService {
             }
         }
 
+        if (skipIfNonCaster && casterProgressions.isEmpty() && warlockLevel == 0) {
+            return List.of();
+        }
+
         Map<Integer, Integer> expectedStandard = rulesEngine.calculateStandardSpellSlots(casterProgressions);
         RulesEngine.PactSlotProgression expectedPact = rulesEngine.calculatePactMagicSlots(warlockLevel);
-
-        List<CharacterSpellSlotJpaEntity> existing =
-                spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(characterId);
 
         Map<String, CharacterSpellSlotJpaEntity> existingByKey = new HashMap<>();
         List<CharacterSpellSlotJpaEntity> existingPactRows = new ArrayList<>();
@@ -182,6 +201,29 @@ public class SpellSlotSyncService {
             }
         }
         return false;
+    }
+
+    private SpellcastingType resolveEffectiveSpellcastingType(
+            ClassProgression cp,
+            Map<UUID, Archetype> archetypeMap,
+            Map<UUID, Subclass> subclassMap
+    ) {
+        if (cp == null) {
+            return SpellcastingType.NONE;
+        }
+        if (cp.getSubclassId() != null) {
+            Subclass sc = subclassMap.get(cp.getSubclassId());
+            if (sc != null && sc.getSpellcastingType() != null && sc.getSpellcastingType() != SpellcastingType.NONE) {
+                return sc.getSpellcastingType();
+            }
+        }
+        if (cp.getArchetypeId() != null) {
+            Archetype arch = archetypeMap.get(cp.getArchetypeId());
+            if (arch != null && arch.getSpellcastingType() != null) {
+                return arch.getSpellcastingType();
+            }
+        }
+        return SpellcastingType.NONE;
     }
 
     public SpellcastingType resolveEffectiveSpellcastingType(ClassProgression cp) {

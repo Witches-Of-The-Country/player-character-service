@@ -16,6 +16,7 @@ import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.Item;
 import com.dungeoneer.playerCharacter.domain.model.Lineage;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +36,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-archetypes-by-ruleset", key = "#ruleset != null ? #ruleset.name() : 'ALL'")
     public List<ArchetypeDto> getClasses(Ruleset ruleset) {
         return repository.findArchetypesByRuleset(ruleset)
                 .stream()
@@ -43,6 +45,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-lineages-by-ruleset", key = "#ruleset != null ? #ruleset.name() : 'ALL'")
     public List<LineageDto> getLineages(Ruleset ruleset) {
         return repository.findLineagesByRuleset(ruleset)
                 .stream()
@@ -51,6 +54,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-backgrounds-by-ruleset", key = "#ruleset != null ? #ruleset.name() : 'ALL'")
     public List<BackgroundDto> getBackgrounds(Ruleset ruleset) {
         return repository.findBackgroundsByRuleset(ruleset)
                 .stream()
@@ -59,6 +63,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-spells-cursor", key = "{#cursor, #limit, #q, #ruleset, #levels, #schools, #ownerId}")
     public CursorPageResponse<SpellDto> getSpells(String cursor, int limit, String q, Ruleset ruleset, List<Integer> levels, List<String> schools, UUID ownerId) {
         CursorData cursorData = decodeCursor(cursor);
         int fetchLimit = limit + 1;
@@ -92,6 +97,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-feats-cursor", key = "{#cursor, #limit, #q, #ruleset, #featTypes, #ownerId}")
     public CursorPageResponse<FeatDto> getFeats(String cursor, int limit, String q, Ruleset ruleset, List<String> featTypes, UUID ownerId) {
         CursorData cursorData = decodeCursor(cursor);
         int fetchLimit = limit + 1;
@@ -130,6 +136,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-items-cursor", key = "{#cursor, #limit, #q, #ruleset, #categories, #rarities, #ownerId}")
     public CursorPageResponse<ItemDto> getItems(String cursor, int limit, String q, Ruleset ruleset, List<String> categories, List<String> rarities, UUID ownerId) {
         CursorData cursorData = decodeCursor(cursor);
         int fetchLimit = limit + 1;
@@ -159,6 +166,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-archetypes-cursor", key = "{#cursor, #limit, #q, #ruleset, #ownerId}")
     public CursorPageResponse<ArchetypeDto> getClassesPaginated(String cursor, int limit, String q, Ruleset ruleset, UUID ownerId) {
         CursorData cursorData = decodeCursor(cursor);
         int fetchLimit = limit + 1;
@@ -186,6 +194,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-lineages-cursor", key = "{#cursor, #limit, #q, #ruleset, #ownerId}")
     public CursorPageResponse<LineageDto> getLineagesPaginated(String cursor, int limit, String q, Ruleset ruleset, UUID ownerId) {
         CursorData cursorData = decodeCursor(cursor);
         int fetchLimit = limit + 1;
@@ -213,6 +222,7 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
     }
 
     @Override
+    @Cacheable(value = "ref-subclasses-by-archetype", key = "{#archetypeId, #ruleset}")
     public List<com.dungeoneer.playerCharacter.application.dto.SubclassDto> getSubclasses(UUID archetypeId, Ruleset ruleset) {
         return repository.findSubclassesByArchetypeId(archetypeId, ruleset, null).stream()
                 .map(com.dungeoneer.playerCharacter.application.dto.SubclassDto::fromDomain)

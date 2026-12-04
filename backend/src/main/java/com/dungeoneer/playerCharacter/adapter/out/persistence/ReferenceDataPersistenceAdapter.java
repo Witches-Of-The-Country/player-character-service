@@ -12,12 +12,15 @@ import com.dungeoneer.playerCharacter.domain.model.Lineage;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
 import com.dungeoneer.playerCharacter.domain.model.Spell;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -127,6 +130,54 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    public Map<UUID, Item> findItemsByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, itemRepository::findAllById, ItemJpaEntity::toDomain, Item::getId);
+    }
+
+    @Override
+    public Map<UUID, Feat> findFeatsByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, featRepository::findAllById, FeatJpaEntity::toDomain, Feat::getId);
+    }
+
+    @Override
+    public Map<UUID, Archetype> findArchetypesByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, archetypeRepository::findAllById, ArchetypeJpaEntity::toDomain, Archetype::getId);
+    }
+
+    @Override
+    public Map<UUID, Subclass> findSubclassesByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, subclassRepository::findAllById, SubclassJpaEntity::toDomain, Subclass::getId);
+    }
+
+    @Override
+    public Map<UUID, Lineage> findLineagesByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, lineageRepository::findAllById, LineageJpaEntity::toDomain, Lineage::getId);
+    }
+
+    @Override
+    public Map<UUID, Background> findBackgroundsByIds(Collection<UUID> ids) {
+        return findByIdsBatch(ids, backgroundRepository::findAllById, BackgroundJpaEntity::toDomain, Background::getId);
+    }
+
+    private <E, D> Map<UUID, D> findByIdsBatch(
+            Collection<UUID> ids,
+            Function<Collection<UUID>, List<E>> finder,
+            Function<E, D> mapper,
+            Function<D, UUID> idExtractor
+    ) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
+        return finder.apply(distinctIds).stream()
+                .map(mapper)
+                .collect(Collectors.toMap(idExtractor, Function.identity(), (a, b) -> a));
+    }
+
+    @Override
     public List<Subclass> findSubclassesByArchetypeId(UUID archetypeId, Ruleset ruleset, UUID ownerId) {
         return subclassRepository.findAccessibleSubclasses(archetypeId, ruleset, ownerId).stream()
                 .map(SubclassJpaEntity::toDomain)
@@ -202,6 +253,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = "ref-spells-cursor", allEntries = true)
     public Spell saveSpell(Spell spell) {
         SpellJpaEntity entity = new SpellJpaEntity();
         entity.setId(spell.getId());
@@ -304,6 +356,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = "ref-feats-cursor", allEntries = true)
     public Feat saveFeat(Feat feat) {
         FeatJpaEntity entity = FeatJpaEntity.fromDomain(feat);
         FeatJpaEntity saved = featRepository.save(entity);
@@ -311,6 +364,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = "ref-items-cursor", allEntries = true)
     public Item saveItem(Item item) {
         ItemJpaEntity entity = ItemJpaEntity.fromDomain(item);
         ItemJpaEntity saved = itemRepository.save(entity);
@@ -318,6 +372,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = {"ref-archetypes-by-ruleset", "ref-archetypes-cursor"}, allEntries = true)
     public Archetype saveArchetype(Archetype archetype) {
         ArchetypeJpaEntity entity = ArchetypeJpaEntity.fromDomain(archetype);
         ArchetypeJpaEntity saved = archetypeRepository.save(entity);
@@ -325,6 +380,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = {"ref-lineages-by-ruleset", "ref-lineages-cursor"}, allEntries = true)
     public Lineage saveLineage(Lineage lineage) {
         LineageJpaEntity entity = LineageJpaEntity.fromDomain(lineage);
         LineageJpaEntity saved = lineageRepository.save(entity);
@@ -332,6 +388,7 @@ public class ReferenceDataPersistenceAdapter implements ReferenceDataRepository 
     }
 
     @Override
+    @CacheEvict(value = "ref-subclasses-by-archetype", allEntries = true)
     public Subclass saveSubclass(Subclass subclass) {
         SubclassJpaEntity entity = SubclassJpaEntity.fromDomain(subclass);
         SubclassJpaEntity saved = subclassRepository.save(entity);

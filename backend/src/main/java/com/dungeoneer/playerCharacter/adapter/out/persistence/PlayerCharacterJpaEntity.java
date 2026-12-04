@@ -282,15 +282,26 @@ public class PlayerCharacterJpaEntity {
     }
 
     public PlayerCharacter toDomain() {
+        return toDomain(true);
+    }
+
+    /**
+     * Maps the entity without triggering Hibernate lazy-loading on child item/feat collections.
+     */
+    public PlayerCharacter toDomainWithoutCollections() {
+        return toDomain(false);
+    }
+
+    private PlayerCharacter toDomain(boolean includeLazyCollections) {
         List<ClassProgression> progressions = classProgressions != null
                 ? classProgressions.stream().map(ClassProgressionJpaEntity::toDomain).toList()
                 : List.of();
 
-        List<CharacterItem> domainItems = characterItems != null
+        List<CharacterItem> domainItems = (includeLazyCollections && characterItems != null)
                 ? characterItems.stream().map(CharacterItemJpaEntity::toDomain).toList()
                 : List.of();
 
-        List<CharacterFeat> domainFeats = characterFeats != null
+        List<CharacterFeat> domainFeats = (includeLazyCollections && characterFeats != null)
                 ? characterFeats.stream().map(CharacterFeatJpaEntity::toDomain).toList()
                 : List.of();
 
