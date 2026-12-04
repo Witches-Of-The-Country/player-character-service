@@ -6,6 +6,11 @@ import com.dungeoneer.playerCharacter.domain.exception.InvalidRollTokenException
 import com.dungeoneer.playerCharacter.domain.exception.RestValidationException;
 import com.dungeoneer.playerCharacter.domain.exception.RollConflictException;
 import com.dungeoneer.playerCharacter.domain.exception.UnauthorizedActionException;
+import com.dungeoneer.tavern.domain.exception.InvalidInviteCodeException;
+import com.dungeoneer.tavern.domain.exception.TavernAccessDeniedException;
+import com.dungeoneer.tavern.domain.exception.TavernCapacityExceededException;
+import com.dungeoneer.tavern.domain.exception.TavernConflictException;
+import com.dungeoneer.tavern.domain.exception.TavernNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -140,6 +145,50 @@ public class GlobalExceptionHandler {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
         problemDetail.setTitle("Forbidden");
         problemDetail.setType(URI.create("https://dungeoneer.app/errors/forbidden"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
+    @ExceptionHandler(TavernAccessDeniedException.class)
+    public ProblemDetail handleTavernAccessDeniedException(TavernAccessDeniedException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problemDetail.setTitle("Forbidden");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/forbidden"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
+    @ExceptionHandler({TavernNotFoundException.class, InvalidInviteCodeException.class})
+    public ProblemDetail handleTavernNotFoundExceptions(RuntimeException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problemDetail.setTitle("Resource Not Found");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/not-found"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
+    @ExceptionHandler(TavernConflictException.class)
+    public ProblemDetail handleTavernConflictException(TavernConflictException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problemDetail.setTitle("Conflict");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/conflict"));
+        if (request != null) {
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+        }
+        return problemDetail;
+    }
+
+    @ExceptionHandler(TavernCapacityExceededException.class)
+    public ProblemDetail handleTavernCapacityExceededException(TavernCapacityExceededException ex, HttpServletRequest request) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problemDetail.setTitle("Tavern Capacity Exceeded");
+        problemDetail.setType(URI.create("https://dungeoneer.app/errors/tavern-capacity-exceeded"));
         if (request != null) {
             problemDetail.setInstance(URI.create(request.getRequestURI()));
         }
