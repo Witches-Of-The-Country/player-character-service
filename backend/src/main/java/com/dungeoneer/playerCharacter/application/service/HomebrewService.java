@@ -11,10 +11,19 @@ import com.dungeoneer.playerCharacter.application.dto.FeatDto;
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
 import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import com.dungeoneer.playerCharacter.application.dto.SubclassDto;
 import com.dungeoneer.playerCharacter.application.port.in.CreateHomebrewUseCase;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
+import com.dungeoneer.playerCharacter.domain.exception.UnauthorizedActionException;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.ChargeRecoveryType;
 import com.dungeoneer.playerCharacter.domain.model.ChargeType;
@@ -64,6 +73,11 @@ public class HomebrewService implements CreateHomebrewUseCase {
         String slug = toSlug(request.name());
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : slug;
 
+        SpellMechanics mechanics = request.mechanicalProperties() != null
+                ? request.mechanicalProperties().toDomain()
+                : SpellMechanics.empty();
+        List<SpellStatusEffectRequest> validatedEffects = validateAndDeduplicateStatusEffects(ownerId, request.statusEffects());
+
         Spell spell = new Spell(
                 id,
                 Ruleset.HOMEBREW,
@@ -79,11 +93,14 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 ownerId,
-                request.mechanicalProperties()
+                mechanics
         );
 
         Spell saved = repository.saveSpell(spell);
-        return SpellDto.fromDomain(saved);
+        List<SpellStatusEffectDto> savedEffects = validatedEffects.isEmpty()
+                ? List.of()
+                : repository.replaceSpellStatusEffects(saved.getId(), validatedEffects);
+        return SpellDto.fromDomain(saved, savedEffects);
     }
 
     @Override
@@ -404,6 +421,9 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
     @Override
     public SpellDto updateSpell(UUID spellId, UUID ownerId, CreateHomebrewSpellRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew spell");
+        }
         if (spellId == null) {
             throw new CharacterValidationException("Spell id is required for update");
         }
@@ -417,8 +437,14 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD spells cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "spell");
 
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
+
+        SpellMechanics mechanics = request.mechanicalProperties() != null
+                ? request.mechanicalProperties().toDomain()
+                : SpellMechanics.empty();
+        List<SpellStatusEffectRequest> validatedEffects = validateAndDeduplicateStatusEffects(ownerId, request.statusEffects());
 
         Spell updated = new Spell(
                 existing.getId(),
@@ -435,15 +461,49 @@ public class HomebrewService implements CreateHomebrewUseCase {
                 request.description(),
                 "HOMEBREW",
                 existing.getOwnerId() != null ? existing.getOwnerId() : ownerId,
-                request.mechanicalProperties()
+                mechanics
         );
 
         Spell saved = repository.saveSpell(updated);
-        return SpellDto.fromDomain(saved);
+        List<SpellStatusEffectDto> savedEffects = repository.replaceSpellStatusEffects(saved.getId(), validatedEffects);
+        return SpellDto.fromDomain(saved, savedEffects);
+    }
+
+    private List<SpellStatusEffectRequest> validateAndDeduplicateStatusEffects(
+            UUID ownerId,
+            List<SpellStatusEffectRequest> requests
+    ) {
+        if (requests == null || requests.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, SpellStatusEffectRequest> deduplicated = new LinkedHashMap<>();
+        for (SpellStatusEffectRequest req : requests) {
+            if (req != null && req.statusEffectId() != null) {
+                deduplicated.put(req.statusEffectId(), req);
+            }
+        }
+        if (deduplicated.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = new ArrayList<>(deduplicated.keySet());
+        Map<UUID, StatusEffectDto> existingEffects = repository.findStatusEffectsByIds(ids);
+        for (UUID id : ids) {
+            StatusEffectDto effect = existingEffects.get(id);
+            if (effect == null) {
+                throw new CharacterValidationException("Status effect not found: " + id);
+            }
+            if (effect.ownerId() != null && !effect.ownerId().equals(ownerId)) {
+                throw new UnauthorizedActionException("Cannot attach another user's homebrew status effect: " + id);
+            }
+        }
+        return new ArrayList<>(deduplicated.values());
     }
 
     @Override
     public FeatDto updateFeat(UUID featId, UUID ownerId, CreateHomebrewFeatRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew feat");
+        }
         if (featId == null) {
             throw new CharacterValidationException("Feat id is required for update");
         }
@@ -457,6 +517,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD feats cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "feat");
 
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
 
@@ -480,6 +541,9 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
     @Override
     public ItemDto updateItem(UUID itemId, UUID ownerId, CreateHomebrewItemRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew item");
+        }
         if (itemId == null) {
             throw new CharacterValidationException("Item id is required for update");
         }
@@ -493,6 +557,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD items cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "item");
 
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
         String rarity = (request.rarity() != null && !request.rarity().isBlank()) ? request.rarity().toUpperCase() : existing.getRarity();
@@ -521,6 +586,9 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
     @Override
     public ArchetypeDto updateArchetype(UUID archetypeId, UUID ownerId, CreateHomebrewArchetypeRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew archetype");
+        }
         if (archetypeId == null) {
             throw new CharacterValidationException("Archetype id is required for update");
         }
@@ -534,6 +602,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD archetypes cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "archetype");
 
         HitDiceEnum hitDice;
         try {
@@ -584,6 +653,9 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
     @Override
     public LineageDto updateLineage(UUID lineageId, UUID ownerId, CreateHomebrewLineageRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew lineage");
+        }
         if (lineageId == null) {
             throw new CharacterValidationException("Lineage id is required for update");
         }
@@ -597,6 +669,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD lineages cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "lineage");
 
         Lineage updated = new Lineage(
                 existing.getId(),
@@ -617,6 +690,9 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
     @Override
     public SubclassDto updateSubclass(UUID subclassId, UUID ownerId, CreateHomebrewSubclassRequest request) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew subclass");
+        }
         if (subclassId == null) {
             throw new CharacterValidationException("Subclass id is required for update");
         }
@@ -630,6 +706,7 @@ public class HomebrewService implements CreateHomebrewUseCase {
         if (existing.getRuleset() != Ruleset.HOMEBREW) {
             throw new CharacterValidationException("Official SRD subclasses cannot be modified");
         }
+        verifyOwnership(ownerId, existing.getOwnerId(), "subclass");
 
         UUID archetypeId = request.archetypeId() != null ? request.archetypeId() : existing.getArchetypeId();
         String nameEn = (request.nameEn() != null && !request.nameEn().isBlank()) ? request.nameEn() : existing.getNameEn();
@@ -648,6 +725,15 @@ public class HomebrewService implements CreateHomebrewUseCase {
 
         Subclass saved = repository.saveSubclass(updated);
         return SubclassDto.fromDomain(saved);
+    }
+
+    private void verifyOwnership(UUID ownerId, UUID existingOwnerId, String resourceType) {
+        if (ownerId == null) {
+            throw new UnauthorizedActionException("User authentication required to modify homebrew " + resourceType);
+        }
+        if (existingOwnerId == null || !existingOwnerId.equals(ownerId)) {
+            throw new UnauthorizedActionException("You are not authorized to modify this homebrew " + resourceType);
+        }
     }
 
     private String toSlug(String input) {

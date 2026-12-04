@@ -15,9 +15,16 @@ import com.dungeoneer.playerCharacter.application.dto.HomebrewProgressionFeatReq
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
 import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellMechanicsRequest;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
+import java.util.Map;
 import com.dungeoneer.playerCharacter.application.dto.SubclassDto;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.exception.CharacterValidationException;
+import com.dungeoneer.playerCharacter.domain.exception.UnauthorizedActionException;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
 import com.dungeoneer.playerCharacter.domain.model.HitDiceEnum;
@@ -307,9 +314,20 @@ class HomebrewServiceTest {
     }
 
     @Test
-    @DisplayName("createSpell should persist structured mechanicalProperties")
+    @DisplayName("createSpell should persist structured mechanicalProperties and statusEffects")
     void shouldCreateSpellWithMechanicalProperties() {
-        String spellMechanicsJson = "{\"damageRolls\":[{\"diceFormula\":\"8d6\",\"damageType\":\"FIRE\",\"conditional\":false}],\"components\":{\"v\":true,\"s\":true,\"m\":true,\"materialText\":\"enxofre\"}}";
+        UUID statusEffectId = UUID.randomUUID();
+        SpellMechanicsRequest mechanicsRequest = new SpellMechanicsRequest(
+                SpellMechanics.AttackType.NONE,
+                "DEX",
+                SpellMechanics.SaveEffect.HALF,
+                List.of(new SpellMechanicsRequest.DamageRollRequest(8, "D6", "FIRE", false, null, false, 1)),
+                List.of(),
+                "O dano aumenta em 1d6."
+        );
+        List<SpellStatusEffectRequest> statusEffects = List.of(
+                new SpellStatusEffectRequest(statusEffectId, "ON_FAILED_SAVE", "DEX", 10, true)
+        );
         CreateHomebrewSpellRequest request = new CreateHomebrewSpellRequest(
                 "Bola de Fogo",
                 "Fireball",
@@ -320,15 +338,51 @@ class HomebrewServiceTest {
                 "V, S, M",
                 "Instantânea",
                 "Uma explosão brilhante.",
-                spellMechanicsJson
+                mechanicsRequest,
+                statusEffects
         );
 
+        when(repository.findStatusEffectsByIds(List.of(statusEffectId))).thenReturn(Map.of(
+                statusEffectId,
+                new StatusEffectDto(statusEffectId, "SRD_2024", "prone", "Prone", "Caído", "Caído", false, false, false, false, false, Map.of(), "SRD", null)
+        ));
         when(repository.saveSpell(any(Spell.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(repository.replaceSpellStatusEffects(any(UUID.class), any())).thenReturn(List.of(
+                new SpellStatusEffectDto(UUID.randomUUID(), statusEffectId, "prone", "Caído", "Prone", "Caído", "ON_FAILED_SAVE", "DEX", 10, true)
+        ));
 
         SpellDto result = homebrewService.createSpell(ownerId, request);
 
         assertThat(result).isNotNull();
-        assertThat(result.mechanicalProperties()).isEqualTo(spellMechanicsJson);
+        assertThat(result.mechanicalProperties().damageRolls()).hasSize(1);
+        assertThat(result.mechanicalProperties().damageRolls().get(0).diceType()).isEqualTo("D6");
+        assertThat(result.statusEffects()).hasSize(1);
+        assertThat(result.statusEffects().get(0).slug()).isEqualTo("prone");
+    }
+
+    @Test
+    @DisplayName("createSpell should reject nonexistent statusEffectId")
+    void shouldRejectNonexistentStatusEffectOnSpellCreation() {
+        UUID missingId = UUID.randomUUID();
+        CreateHomebrewSpellRequest request = new CreateHomebrewSpellRequest(
+                "Raio Sombrio",
+                "Shadow Ray",
+                1,
+                "Evocação",
+                "1 ação",
+                "18 metros",
+                "V, S",
+                "Instantânea",
+                "Um raio sombrio.",
+                null,
+                List.of(new SpellStatusEffectRequest(missingId, "ON_HIT", null, 1, false))
+        );
+
+        when(repository.findStatusEffectsByIds(List.of(missingId))).thenReturn(Map.of());
+
+        assertThatThrownBy(() -> homebrewService.createSpell(ownerId, request))
+                .isInstanceOf(CharacterValidationException.class)
+                .hasMessageContaining("Status effect not found");
     }
 
     @Test
@@ -553,5 +607,85 @@ class HomebrewServiceTest {
         assertThatThrownBy(() -> homebrewService.createFeat(ownerId, request))
                 .isInstanceOf(CharacterValidationException.class)
                 .hasMessageContaining("recuperadas no descanso curto deve ser maior que zero");
+    }
+
+    @Test
+    @DisplayName("SEC-HIGH-01: updateSpell should reject update when user is not the owner (IDOR)")
+    void shouldRejectUpdatingSpellWhenUserIsNotOwner() {
+        UUID spellId = UUID.randomUUID();
+        UUID realOwner = UUID.randomUUID();
+        UUID attackerId = UUID.randomUUID();
+
+        Spell existing = new Spell(
+                spellId, Ruleset.HOMEBREW, "magia-antiga", "Old Spell", "Magia Antiga",
+                1, "Evocação", "1 ação", "9m", "V", "Instantânea", "Desc", "HOMEBREW", realOwner, null
+        );
+        when(repository.findSpellById(spellId)).thenReturn(Optional.of(existing));
+
+        CreateHomebrewSpellRequest updateRequest = new CreateHomebrewSpellRequest(
+                "Magia Hackeada", "Hacked Spell", 1, "Evocação", "1 ação", "9m", "V", "Instantânea", "Nova Desc", null
+        );
+
+        assertThatThrownBy(() -> homebrewService.updateSpell(spellId, attackerId, updateRequest))
+                .isInstanceOf(UnauthorizedActionException.class)
+                .hasMessageContaining("You are not authorized to modify this homebrew spell");
+    }
+
+    @Test
+    @DisplayName("SEC-HIGH-01: updateFeat should reject update when user is not the owner (IDOR)")
+    void shouldRejectUpdatingFeatWhenUserIsNotOwner() {
+        UUID featId = UUID.randomUUID();
+        UUID realOwner = UUID.randomUUID();
+        UUID attackerId = UUID.randomUUID();
+
+        Feat existing = new Feat(
+                featId, Ruleset.HOMEBREW, "talento-antigo", "Old Feat", "Talento Antigo",
+                null, "Desc", "HOMEBREW", realOwner, com.dungeoneer.playerCharacter.domain.model.FeatType.GENERAL, MechanicalEffects.empty()
+        );
+        when(repository.findFeatById(featId)).thenReturn(Optional.of(existing));
+
+        CreateHomebrewFeatRequest updateRequest = new CreateHomebrewFeatRequest(
+                "Talento Hackeado", "Hacked Feat", null, "Desc", com.dungeoneer.playerCharacter.domain.model.FeatType.GENERAL, null
+        );
+
+        assertThatThrownBy(() -> homebrewService.updateFeat(featId, attackerId, updateRequest))
+                .isInstanceOf(UnauthorizedActionException.class)
+                .hasMessageContaining("You are not authorized to modify this homebrew feat");
+    }
+
+    @Test
+    @DisplayName("SEC-HIGH-01: updateItem should reject update when user is not the owner (IDOR)")
+    void shouldRejectUpdatingItemWhenUserIsNotOwner() {
+        UUID itemId = UUID.randomUUID();
+        UUID realOwner = UUID.randomUUID();
+        UUID attackerId = UUID.randomUUID();
+
+        Item existing = new Item(
+                itemId, Ruleset.HOMEBREW, "item-antigo", "Old Item", "Item Antigo",
+                "WEAPON", "Adaga", "COMMON", false, "10 po", "1 kg", "Desc", "HOMEBREW", realOwner, null
+        );
+        when(repository.findItemById(itemId)).thenReturn(Optional.of(existing));
+
+        CreateHomebrewItemRequest updateRequest = new CreateHomebrewItemRequest(
+                "Item Hackeado", "Hacked Item", "WEAPON", "Adaga", "COMMON", false, "10 po", "1 kg", "Desc", null
+        );
+
+        assertThatThrownBy(() -> homebrewService.updateItem(itemId, attackerId, updateRequest))
+                .isInstanceOf(UnauthorizedActionException.class)
+                .hasMessageContaining("You are not authorized to modify this homebrew item");
+    }
+
+    @Test
+    @DisplayName("SEC-HIGH-01: updateSpell should reject update when userId is null")
+    void shouldRejectUpdatingSpellWhenUserIdIsNull() {
+        UUID spellId = UUID.randomUUID();
+
+        CreateHomebrewSpellRequest updateRequest = new CreateHomebrewSpellRequest(
+                "Magia Sem Auth", "No Auth Spell", 1, "Evocação", "1 ação", "9m", "V", "Instantânea", "Desc", null
+        );
+
+        assertThatThrownBy(() -> homebrewService.updateSpell(spellId, null, updateRequest))
+                .isInstanceOf(UnauthorizedActionException.class)
+                .hasMessageContaining("User authentication required to modify homebrew spell");
     }
 }

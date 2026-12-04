@@ -1,12 +1,17 @@
 package com.dungeoneer.playerCharacter.application.service;
 
+import com.dungeoneer.playerCharacter.adapter.out.persistence.CharacterSpellSlotJpaEntity;
+import com.dungeoneer.playerCharacter.adapter.out.persistence.SpringDataCharacterSpellSlotRepository;
 import com.dungeoneer.playerCharacter.application.dto.CharacterActionDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterClassSummaryDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterFeatDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterItemDto;
 import com.dungeoneer.playerCharacter.application.dto.CharacterSheetResult;
+import com.dungeoneer.playerCharacter.application.dto.CharacterSpellSlotDto;
+import com.dungeoneer.playerCharacter.application.dto.CombatStateDto;
 import com.dungeoneer.playerCharacter.application.dto.CurrencyPouchDto;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dungeoneer.playerCharacter.domain.model.AbilityScores;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.ArmorCategory;
@@ -16,6 +21,9 @@ import com.dungeoneer.playerCharacter.domain.model.CharacterFeat;
 import com.dungeoneer.playerCharacter.domain.model.CharacterItem;
 import com.dungeoneer.playerCharacter.domain.model.DamageRoll;
 import com.dungeoneer.playerCharacter.domain.model.DamageType;
+import com.dungeoneer.playerCharacter.domain.model.EncumbranceProfile;
+import com.dungeoneer.playerCharacter.domain.model.EncumbranceStatus;
+import com.dungeoneer.playerCharacter.domain.model.EquipmentSlot;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
 import com.dungeoneer.playerCharacter.domain.model.FeatChargeCalculator;
 import com.dungeoneer.playerCharacter.domain.model.Item;
@@ -24,11 +32,14 @@ import com.dungeoneer.playerCharacter.domain.model.MechanicalEffects;
 import com.dungeoneer.playerCharacter.domain.model.PlayerCharacter;
 import com.dungeoneer.playerCharacter.domain.model.RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.playerCharacter.domain.model.SpellPreparationType;
+import com.dungeoneer.playerCharacter.domain.model.SpellcastingType;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
 import com.dungeoneer.playerCharacter.domain.model.Srd2014RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.Srd2024RulesEngine;
 import com.dungeoneer.playerCharacter.domain.model.WeaponMechanics;
 import com.dungeoneer.playerCharacter.domain.model.WeaponProperty;
+import com.dungeoneer.playerCharacter.domain.model.WondrousMechanics;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,9 +56,22 @@ import java.util.stream.Collectors;
 public class CharacterSheetHydrator {
 
     private final ReferenceDataRepository referenceDataRepository;
+    private final SpringDataCharacterSpellSlotRepository spellSlotRepository;
+    private final StatusEffectService statusEffectService;
+
+    @Autowired
+    public CharacterSheetHydrator(
+            ReferenceDataRepository referenceDataRepository,
+            SpringDataCharacterSpellSlotRepository spellSlotRepository,
+            StatusEffectService statusEffectService
+    ) {
+        this.referenceDataRepository = referenceDataRepository;
+        this.spellSlotRepository = spellSlotRepository;
+        this.statusEffectService = statusEffectService;
+    }
 
     public CharacterSheetHydrator(ReferenceDataRepository referenceDataRepository) {
-        this.referenceDataRepository = referenceDataRepository;
+        this(referenceDataRepository, null, null);
     }
 
     public CharacterSheetResult hydrate(PlayerCharacter character) {
@@ -75,24 +99,102 @@ public class CharacterSheetHydrator {
             Archetype arch = referenceDataRepository.findArchetypeById(cp.getArchetypeId()).orElse(null);
             String cName = arch != null ? arch.getName() : "Unknown";
             String hitDie = arch != null && arch.getHitDice() != null ? arch.getHitDice().name() : "D8";
-            String scName = null;
-            if (cp.getSubclassId() != null) {
-                scName = referenceDataRepository.findSubclassById(cp.getSubclassId())
-                        .map(Subclass::getName)
-                        .orElse(null);
-            }
+            Subclass sc = cp.getSubclassId() != null
+                    ? referenceDataRepository.findSubclassById(cp.getSubclassId()).orElse(null)
+                    : null;
+            String scName = sc != null ? sc.getName() : null;
+
+            SpellcastingType effectiveCastingType = (sc != null && sc.getSpellcastingType() != null && sc.getSpellcastingType() != SpellcastingType.NONE)
+                    ? sc.getSpellcastingType()
+                    : (arch != null && arch.getSpellcastingType() != null ? arch.getSpellcastingType() : SpellcastingType.NONE);
+            String effectiveCastingAbility = (sc != null && sc.getSpellcastingAbility() != null)
+                    ? sc.getSpellcastingAbility()
+                    : (arch != null ? arch.getSpellcastingAbility() : null);
+            SpellPreparationType effectivePrepType = (sc != null && sc.getSpellPreparationType() != null && sc.getSpellPreparationType() != SpellPreparationType.NONE)
+                    ? sc.getSpellPreparationType()
+                    : (arch != null && arch.getSpellPreparationType() != null ? arch.getSpellPreparationType() : SpellPreparationType.NONE);
+
             classes.add(new CharacterClassSummaryDto(
                     cp.getId(),
+                    cp.getArchetypeId(),
+                    cp.getSubclassId(),
                     cName,
                     scName,
                     cp.getClassLevel(),
                     hitDie,
                     cp.getHitDiceSpent(),
-                    cp.getAvailableHitDice()
+                    cp.getAvailableHitDice(),
+                    effectiveCastingType.name(),
+                    effectiveCastingAbility,
+                    effectivePrepType.name()
             ));
         }
 
-        return toSheetResult(character, archetype, lineage, background, itemMap, featMap, classes);
+        List<CharacterSpellSlotDto> spellSlots = spellSlotRepository != null
+                ? spellSlotRepository.findByCharacterIdOrderBySlotTypeAscSpellLevelAsc(character.getId())
+                    .stream()
+                    .map(e -> new CharacterSpellSlotDto(
+                            e.getId(),
+                            e.getSlotType(),
+                            e.getSpellLevel(),
+                            e.getSlotsMax(),
+                            e.getSlotsUsed(),
+                            Math.max(0, e.getSlotsMax() - e.getSlotsUsed()),
+                            e.isManualOverride()
+                    ))
+                    .toList()
+                : Collections.emptyList();
+
+        CombatStateDto combatState = statusEffectService != null
+                ? statusEffectService.computeCombatStateForCharacter(character.getId())
+                : null;
+
+        CharacterSheetResult baseResult = toSheetResult(character, archetype, lineage, background, itemMap, featMap, classes);
+        return new CharacterSheetResult(
+                baseResult.id(),
+                baseResult.userId(),
+                baseResult.name(),
+                baseResult.level(),
+                baseResult.hitPointsCurrent(),
+                baseResult.hitPointsMax(),
+                baseResult.hitPointsTemp(),
+                baseResult.armorClass(),
+                baseResult.initiativeBonus(),
+                baseResult.speed(),
+                baseResult.proficiencyBonus(),
+                baseResult.ruleset(),
+                baseResult.abilityScoreMethod(),
+                baseResult.hpCalculationMethod(),
+                baseResult.hasPendingLevelChoices(),
+                baseResult.notes(),
+                baseResult.abilityScores(),
+                baseResult.lineage(),
+                baseResult.background(),
+                baseResult.archetype(),
+                baseResult.classProgressions(),
+                baseResult.savingThrows(),
+                baseResult.skills(),
+                baseResult.experiencePoints(),
+                baseResult.campaignId(),
+                baseResult.inventory(),
+                baseResult.feats(),
+                baseResult.actions(),
+                baseResult.currency(),
+                baseResult.avatarUrl(),
+                baseResult.classes(),
+                baseResult.exhaustion(),
+                baseResult.allowAbilityReroll(),
+                baseResult.createdAt(),
+                baseResult.updatedAt(),
+                spellSlots,
+                combatState,
+                baseResult.carriedWeightKg(),
+                baseResult.carryingCapacityKg(),
+                baseResult.encumberedThresholdKg(),
+                baseResult.heavilyEncumberedThresholdKg(),
+                baseResult.encumbranceStatus(),
+                baseResult.effectiveSpeed()
+        );
     }
 
     private static final Map<String, String> SKILL_TO_ABILITY = new LinkedHashMap<>();
@@ -149,31 +251,110 @@ public class CharacterSheetHydrator {
             Map<UUID, Feat> featMap,
             List<CharacterClassSummaryDto> classes
     ) {
-        Map<String, Integer> savingThrows = calculateSavingThrows(character, archetype);
-        Map<String, Integer> skills = calculateSkills(character, background);
-
         List<CharacterItemDto> inventory = new ArrayList<>();
         List<CharacterActionDto> actions = new ArrayList<>();
         ArmorMechanics equippedArmor = null;
         ArmorMechanics equippedShield = null;
         int passiveAcBonus = 0;
+        int passiveSaveBonus = 0;
+
+        int strBonus = 0;
+        int dexBonus = 0;
+        int conBonus = 0;
+        int intBonus = 0;
+        int wisBonus = 0;
+        int chaBonus = 0;
+
+        int strOverride = 0;
+        int dexOverride = 0;
+        int conOverride = 0;
+        int intOverride = 0;
+        int wisOverride = 0;
+        int chaOverride = 0;
+
+        List<WeaponItemEntry> equippedWeapons = new ArrayList<>();
+        double carriedWeightKg = 0.0;
 
         for (CharacterItem charItem : character.getItems()) {
             Item item = itemMap.get(charItem.getItemId());
-            inventory.add(CharacterItemDto.fromDomain(charItem, item));
+            CharacterItemDto itemDto = CharacterItemDto.fromDomain(charItem, item);
+            inventory.add(itemDto);
+            if (charItem.getQuantity() > 0) {
+                int unequippedQty = charItem.isEquipped()
+                        ? Math.max(0, charItem.getQuantity() - 1)
+                        : charItem.getQuantity();
+                carriedWeightKg += itemDto.weightKg() * unequippedQty;
+            }
 
             if (item != null && charItem.isEquipped()) {
                 if (item.getMechanicalProperties() instanceof ArmorMechanics arm) {
                     if (arm.armorCategory() == ArmorCategory.SHIELD) {
-                        equippedShield = arm;
+                        if (charItem.getEquippedSlot() == EquipmentSlot.LEFT_HAND || charItem.getEquippedSlot() == EquipmentSlot.RIGHT_HAND || charItem.getEquippedSlot() == null) {
+                            equippedShield = arm;
+                        }
                     } else {
-                        equippedArmor = arm;
+                        if (charItem.getEquippedSlot() == EquipmentSlot.CHEST || charItem.getEquippedSlot() == null) {
+                            equippedArmor = arm;
+                        }
                     }
                 } else if (item.getMechanicalProperties() instanceof WeaponMechanics wep) {
-                    actions.add(buildWeaponAction(character, item, wep));
+                    equippedWeapons.add(new WeaponItemEntry(item, wep));
+                } else if (item.getMechanicalProperties() instanceof WondrousMechanics wond) {
+                    boolean isActive = !item.isAttunement() || charItem.isAttuned();
+                    if (isActive) {
+                        passiveAcBonus += wond.acBonus();
+                        passiveSaveBonus += wond.savingThrowBonus();
+                        if (wond.abilityBonuses() != null) {
+                            for (Map.Entry<String, Integer> entry : wond.abilityBonuses().entrySet()) {
+                                String ab = Srd2014RulesEngine.normalizeAbility(entry.getKey());
+                                int val = entry.getValue() != null ? entry.getValue() : 0;
+                                switch (ab) {
+                                    case "STRENGTH" -> strBonus += val;
+                                    case "DEXTERITY" -> dexBonus += val;
+                                    case "CONSTITUTION" -> conBonus += val;
+                                    case "INTELLIGENCE" -> intBonus += val;
+                                    case "WISDOM" -> wisBonus += val;
+                                    case "CHARISMA" -> chaBonus += val;
+                                }
+                            }
+                        }
+                        if (wond.abilityOverrides() != null) {
+                            for (Map.Entry<String, Integer> entry : wond.abilityOverrides().entrySet()) {
+                                String ab = Srd2014RulesEngine.normalizeAbility(entry.getKey());
+                                int val = entry.getValue() != null ? entry.getValue() : 0;
+                                switch (ab) {
+                                    case "STRENGTH" -> strOverride = Math.max(strOverride, val);
+                                    case "DEXTERITY" -> dexOverride = Math.max(dexOverride, val);
+                                    case "CONSTITUTION" -> conOverride = Math.max(conOverride, val);
+                                    case "INTELLIGENCE" -> intOverride = Math.max(intOverride, val);
+                                    case "WISDOM" -> wisOverride = Math.max(wisOverride, val);
+                                    case "CHARISMA" -> chaOverride = Math.max(chaOverride, val);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+
+        AbilityScores baseScores = character.getAbilityScores();
+        AbilityScores effectiveScores = baseScores;
+        if (baseScores != null) {
+            int effStr = Math.min(30, Math.max(1, Math.max(baseScores.getStrength() + strBonus, strOverride)));
+            int effDex = Math.min(30, Math.max(1, Math.max(baseScores.getDexterity() + dexBonus, dexOverride)));
+            int effCon = Math.min(30, Math.max(1, Math.max(baseScores.getConstitution() + conBonus, conOverride)));
+            int effInt = Math.min(30, Math.max(1, Math.max(baseScores.getIntelligence() + intBonus, intOverride)));
+            int effWis = Math.min(30, Math.max(1, Math.max(baseScores.getWisdom() + wisBonus, wisOverride)));
+            int effCha = Math.min(30, Math.max(1, Math.max(baseScores.getCharisma() + chaBonus, chaOverride)));
+            effectiveScores = new AbilityScores(effStr, effDex, effCon, effInt, effWis, effCha);
+        }
+
+        for (WeaponItemEntry wepEntry : equippedWeapons) {
+            actions.add(buildWeaponAction(character, effectiveScores, wepEntry.item(), wepEntry.mechanics()));
+        }
+
+        Map<String, Integer> savingThrows = calculateSavingThrows(character, effectiveScores, archetype, passiveSaveBonus);
+        Map<String, Integer> skills = calculateSkills(character, effectiveScores, background);
 
         List<CharacterFeatDto> feats = new ArrayList<>();
         boolean hasBarbUnarmored = false;
@@ -189,7 +370,7 @@ public class CharacterSheetHydrator {
                 if (feat.getMechanicalEffects() != null) {
                     Integer computedMax = FeatChargeCalculator.calculateMaxCharges(
                             feat.getMechanicalEffects(),
-                            character.getAbilityScores(),
+                            effectiveScores,
                             character.getProficiencyBonus(),
                             character.getLevel()
                     );
@@ -228,7 +409,7 @@ public class CharacterSheetHydrator {
                 String normalized = feat.getName().toUpperCase();
 
                 if (normalized.contains("ATAQUE DESCUIDADO") || normalized.contains("RECKLESS ATTACK")) {
-                    int strMod = character.getAbilityScores() != null ? character.getAbilityScores().getStrengthModifier() : 0;
+                    int strMod = effectiveScores != null ? effectiveScores.getStrengthModifier() : 0;
                     int attackBonus = strMod + character.getProficiencyBonus();
                     actions.add(new CharacterActionDto(
                             charFeat.getId(),
@@ -297,17 +478,25 @@ public class CharacterSheetHydrator {
             }
         }
 
-        RulesEngine engine = character.getRuleset() == Ruleset.SRD_2024 ? new Srd2024RulesEngine() : new Srd2014RulesEngine();
+        RulesEngine engine = RulesEngine.forRuleset(character.getRuleset());
         int calculatedAc = engine.calculateArmorClass(
-                character.getAbilityScores().getDexterityModifier(),
+                effectiveScores.getDexterityModifier(),
                 equippedArmor,
                 equippedShield,
                 passiveAcBonus,
                 hasBarbUnarmored,
-                character.getAbilityScores().getConstitutionModifier(),
+                effectiveScores.getConstitutionModifier(),
                 hasMonkUnarmored,
-                character.getAbilityScores().getWisdomModifier()
+                effectiveScores.getWisdomModifier()
         );
+
+        int effectiveStr = effectiveScores != null ? effectiveScores.getStrength() : 10;
+        String creatureSize = lineage != null && lineage.getSize() != null ? lineage.getSize() : "MEDIUM";
+        EncumbranceProfile encumbrance = engine.calculateEncumbrance(effectiveStr, creatureSize, carriedWeightKg);
+        int baseSpeed = character.getSpeed();
+        int effectiveSpeed = encumbrance.status() == EncumbranceStatus.OVER_CAPACITY
+                ? Math.min(baseSpeed, 5)
+                : Math.max(0, baseSpeed - encumbrance.speedPenaltyFeet());
 
         return new CharacterSheetResult(
                 character.getId(),
@@ -326,7 +515,7 @@ public class CharacterSheetHydrator {
                 character.getHpCalculationMethod(),
                 character.isHasPendingLevelChoices(),
                 character.getNotes(),
-                character.getAbilityScores(),
+                effectiveScores,
                 lineage,
                 background,
                 archetype,
@@ -342,16 +531,28 @@ public class CharacterSheetHydrator {
                 character.getAvatarUrl(),
                 classes,
                 character.getExhaustion(),
+                character.isAllowAbilityReroll(),
                 character.getCreatedAt(),
-                character.getUpdatedAt()
+                character.getUpdatedAt(),
+                Collections.emptyList(),
+                null,
+                encumbrance.carriedWeightKg(),
+                encumbrance.carryingCapacityKg(),
+                encumbrance.encumberedThresholdKg(),
+                encumbrance.heavilyEncumberedThresholdKg(),
+                encumbrance.status().name(),
+                effectiveSpeed
         );
     }
 
-    private static CharacterActionDto buildWeaponAction(PlayerCharacter character, Item item, WeaponMechanics wep) {
+    private record WeaponItemEntry(Item item, WeaponMechanics mechanics) {
+    }
+
+    private static CharacterActionDto buildWeaponAction(PlayerCharacter character, AbilityScores effectiveScores, Item item, WeaponMechanics wep) {
         boolean isAmmunition = wep.properties() != null && wep.properties().contains(WeaponProperty.AMMUNITION);
         boolean isFinesse = wep.properties() != null && wep.properties().contains(WeaponProperty.FINESSE);
-        int strMod = character.getAbilityScores() != null ? character.getAbilityScores().getStrengthModifier() : 0;
-        int dexMod = character.getAbilityScores() != null ? character.getAbilityScores().getDexterityModifier() : 0;
+        int strMod = effectiveScores != null ? effectiveScores.getStrengthModifier() : 0;
+        int dexMod = effectiveScores != null ? effectiveScores.getDexterityModifier() : 0;
         int attackMod = isAmmunition ? dexMod : (isFinesse ? Math.max(strMod, dexMod) : strMod);
         int attackBonus = attackMod + character.getProficiencyBonus() + wep.magicBonus();
         int damageBonus = attackMod + wep.magicBonus();
@@ -393,9 +594,8 @@ public class CharacterSheetHydrator {
         );
     }
 
-    private static Map<String, Integer> calculateSavingThrows(PlayerCharacter character, Archetype archetype) {
+    private static Map<String, Integer> calculateSavingThrows(PlayerCharacter character, AbilityScores scores, Archetype archetype, int passiveSaveBonus) {
         Map<String, Integer> result = new LinkedHashMap<>();
-        AbilityScores scores = character.getAbilityScores();
         int prof = character.getProficiencyBonus();
 
         Set<String> proficientAbilities = new HashSet<>();
@@ -407,19 +607,18 @@ public class CharacterSheetHydrator {
             );
         }
 
-        result.put("STRENGTH", scores.getStrengthModifier() + (proficientAbilities.contains("STRENGTH") ? prof : 0));
-        result.put("DEXTERITY", scores.getDexterityModifier() + (proficientAbilities.contains("DEXTERITY") ? prof : 0));
-        result.put("CONSTITUTION", scores.getConstitutionModifier() + (proficientAbilities.contains("CONSTITUTION") ? prof : 0));
-        result.put("INTELLIGENCE", scores.getIntelligenceModifier() + (proficientAbilities.contains("INTELLIGENCE") ? prof : 0));
-        result.put("WISDOM", scores.getWisdomModifier() + (proficientAbilities.contains("WISDOM") ? prof : 0));
-        result.put("CHARISMA", scores.getCharismaModifier() + (proficientAbilities.contains("CHARISMA") ? prof : 0));
+        result.put("STRENGTH", scores.getStrengthModifier() + (proficientAbilities.contains("STRENGTH") ? prof : 0) + passiveSaveBonus);
+        result.put("DEXTERITY", scores.getDexterityModifier() + (proficientAbilities.contains("DEXTERITY") ? prof : 0) + passiveSaveBonus);
+        result.put("CONSTITUTION", scores.getConstitutionModifier() + (proficientAbilities.contains("CONSTITUTION") ? prof : 0) + passiveSaveBonus);
+        result.put("INTELLIGENCE", scores.getIntelligenceModifier() + (proficientAbilities.contains("INTELLIGENCE") ? prof : 0) + passiveSaveBonus);
+        result.put("WISDOM", scores.getWisdomModifier() + (proficientAbilities.contains("WISDOM") ? prof : 0) + passiveSaveBonus);
+        result.put("CHARISMA", scores.getCharismaModifier() + (proficientAbilities.contains("CHARISMA") ? prof : 0) + passiveSaveBonus);
 
         return result;
     }
 
-    private static Map<String, Integer> calculateSkills(PlayerCharacter character, Background background) {
+    private static Map<String, Integer> calculateSkills(PlayerCharacter character, AbilityScores scores, Background background) {
         Map<String, Integer> result = new LinkedHashMap<>();
-        AbilityScores scores = character.getAbilityScores();
         int prof = character.getProficiencyBonus();
 
         Set<String> characterSkills = new HashSet<>();

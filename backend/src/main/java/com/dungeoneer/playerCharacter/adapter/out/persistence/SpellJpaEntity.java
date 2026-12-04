@@ -1,6 +1,15 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.playerCharacter.domain.model.Spell;
+import com.dungeoneer.playerCharacter.domain.model.SpellMechanics;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,6 +27,11 @@ import java.util.UUID;
 @Entity
 @Table(name = "spells", schema = "player_character")
 public class SpellJpaEntity {
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .configure(DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_AS_NULL, true)
+            .configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, true);
 
     @Id
     @Column(name = "id", nullable = false, updatable = false)
@@ -206,8 +220,8 @@ public class SpellJpaEntity {
         return updatedAt;
     }
 
-    public com.dungeoneer.playerCharacter.domain.model.Spell toDomain() {
-        return new com.dungeoneer.playerCharacter.domain.model.Spell(
+    public Spell toDomain() {
+        return new Spell(
                 this.id,
                 this.ruleset,
                 this.slug,
@@ -222,7 +236,78 @@ public class SpellJpaEntity {
                 this.description,
                 this.source,
                 this.ownerId,
-                this.mechanicalProperties
+                deserializeMechanics(this.mechanicalProperties)
         );
+    }
+
+    public static String serializeMechanics(SpellMechanics mechanics) {
+        if (mechanics == null || mechanics.equals(SpellMechanics.empty())) {
+            return "{}";
+        }
+        try {
+            return OBJECT_MAPPER.writeValueAsString(mechanics);
+        } catch (JsonProcessingException e) {
+            return "{}";
+        }
+    }
+
+    public static SpellMechanics deserializeMechanics(String json) {
+        if (json == null || json.isBlank() || json.trim().equals("{}")) {
+            return SpellMechanics.empty();
+        }
+        try {
+            JsonNode root = OBJECT_MAPPER.readTree(json);
+            if (root == null || !root.isObject()) {
+                return SpellMechanics.empty();
+            }
+            ObjectNode obj = (ObjectNode) root;
+            if (!obj.has("attackType") || obj.get("attackType").isNull()) {
+                obj.put("attackType", SpellMechanics.AttackType.NONE.name());
+            }
+            if (!obj.has("saveEffect") || obj.get("saveEffect").isNull()) {
+                obj.put("saveEffect", SpellMechanics.SaveEffect.NONE.name());
+            }
+            normalizeRollArray(obj, "damageRolls");
+            normalizeRollArray(obj, "healingRolls");
+            normalizeRollArray(obj, "tempHpRolls");
+
+            SpellMechanics parsed = OBJECT_MAPPER.treeToValue(obj, SpellMechanics.class);
+            if (parsed == null) {
+                return SpellMechanics.empty();
+            }
+            return new SpellMechanics(
+                    parsed.attackType() != null ? parsed.attackType() : SpellMechanics.AttackType.NONE,
+                    parsed.saveAbility(),
+                    parsed.saveEffect() != null ? parsed.saveEffect() : SpellMechanics.SaveEffect.NONE,
+                    parsed.damageRolls(),
+                    parsed.healingRolls(),
+                    parsed.tempHpRolls(),
+                    parsed.higherLevelsDescription()
+            );
+        } catch (Exception e) {
+            return SpellMechanics.empty();
+        }
+    }
+
+    private static void normalizeRollArray(ObjectNode obj, String fieldName) {
+        JsonNode arr = obj.get(fieldName);
+        if (arr == null || !arr.isArray()) {
+            return;
+        }
+        for (JsonNode elem : (ArrayNode) arr) {
+            if (elem instanceof ObjectNode rollNode && rollNode.has("diceType")) {
+                JsonNode dt = rollNode.get("diceType");
+                if (dt.isNumber()) {
+                    rollNode.put("diceType", "D" + dt.asInt());
+                } else if (dt.isTextual()) {
+                    String text = dt.asText().trim().toUpperCase();
+                    if (text.matches("\\d+")) {
+                        rollNode.put("diceType", "D" + text);
+                    } else if (!text.isEmpty()) {
+                        rollNode.put("diceType", text);
+                    }
+                }
+            }
+        }
     }
 }

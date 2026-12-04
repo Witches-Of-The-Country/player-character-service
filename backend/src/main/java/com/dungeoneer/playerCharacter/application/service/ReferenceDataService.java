@@ -9,6 +9,7 @@ import com.dungeoneer.playerCharacter.application.dto.FeatDto;
 import com.dungeoneer.playerCharacter.application.dto.ItemDto;
 import com.dungeoneer.playerCharacter.application.dto.LineageDto;
 import com.dungeoneer.playerCharacter.application.dto.SpellDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
 import com.dungeoneer.playerCharacter.application.port.in.GetReferenceDataUseCase;
 import com.dungeoneer.playerCharacter.application.port.out.ReferenceDataRepository;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
@@ -82,7 +83,11 @@ public class ReferenceDataService implements GetReferenceDataUseCase {
             nextCursor = encodeCursor(last.getName(), last.getId());
         }
 
-        List<SpellDto> dtos = pageItems.stream().map(SpellDto::fromEntity).toList();
+        List<UUID> spellIds = pageItems.stream().map(SpellJpaEntity::getId).toList();
+        var statusEffectsBySpellId = repository.findSpellStatusEffectsBySpellIds(spellIds);
+        List<SpellDto> dtos = pageItems.stream()
+                .map(entity -> SpellDto.fromEntity(entity, statusEffectsBySpellId.getOrDefault(entity.getId(), List.of())))
+                .toList();
         return new CursorPageResponse<>(dtos, nextCursor, hasMore, pageItems.size());
     }
 

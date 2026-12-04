@@ -1,6 +1,8 @@
 package com.dungeoneer.playerCharacter.adapter.out.persistence;
 
 import com.dungeoneer.playerCharacter.domain.model.Ruleset;
+import com.dungeoneer.playerCharacter.domain.model.SpellPreparationType;
+import com.dungeoneer.playerCharacter.domain.model.SpellcastingType;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -47,6 +49,17 @@ public class SubclassJpaEntity {
     @Column(name = "owner_id")
     private UUID ownerId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "spellcasting_type", length = 20)
+    private SpellcastingType spellcastingType;
+
+    @Column(name = "spellcasting_ability", length = 10)
+    private String spellcastingAbility;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "spell_preparation_type", length = 20)
+    private SpellPreparationType spellPreparationType;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -69,6 +82,23 @@ public class SubclassJpaEntity {
             String source,
             UUID ownerId
     ) {
+        this(id, archetypeId, ruleset, slug, nameEn, name, description, source, ownerId, null, null, null);
+    }
+
+    public SubclassJpaEntity(
+            UUID id,
+            UUID archetypeId,
+            Ruleset ruleset,
+            String slug,
+            String nameEn,
+            String name,
+            String description,
+            String source,
+            UUID ownerId,
+            SpellcastingType spellcastingType,
+            String spellcastingAbility,
+            SpellPreparationType spellPreparationType
+    ) {
         this.id = id;
         this.archetypeId = archetypeId;
         this.ruleset = ruleset;
@@ -78,6 +108,9 @@ public class SubclassJpaEntity {
         this.description = description;
         this.source = source;
         this.ownerId = ownerId;
+        this.spellcastingType = spellcastingType;
+        this.spellcastingAbility = spellcastingAbility;
+        this.spellPreparationType = spellPreparationType;
     }
 
     public static SubclassJpaEntity fromDomain(Subclass subclass) {
@@ -90,7 +123,10 @@ public class SubclassJpaEntity {
                 subclass.getName(),
                 subclass.getDescription(),
                 subclass.getSource(),
-                subclass.getOwnerId()
+                subclass.getOwnerId(),
+                subclass.getSpellcastingType(),
+                subclass.getSpellcastingAbility(),
+                subclass.getSpellPreparationType()
         );
     }
 
@@ -104,7 +140,10 @@ public class SubclassJpaEntity {
                 this.name,
                 this.description,
                 this.source,
-                this.ownerId
+                this.ownerId,
+                this.spellcastingType,
+                this.spellcastingAbility,
+                this.spellPreparationType
         );
     }
 

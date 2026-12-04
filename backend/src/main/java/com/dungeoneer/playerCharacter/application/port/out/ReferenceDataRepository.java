@@ -2,6 +2,9 @@ package com.dungeoneer.playerCharacter.application.port.out;
 
 import com.dungeoneer.playerCharacter.adapter.out.persistence.FeatJpaEntity;
 import com.dungeoneer.playerCharacter.adapter.out.persistence.SpellJpaEntity;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectDto;
+import com.dungeoneer.playerCharacter.application.dto.SpellStatusEffectRequest;
+import com.dungeoneer.playerCharacter.application.dto.StatusEffectDto;
 import com.dungeoneer.playerCharacter.domain.model.Archetype;
 import com.dungeoneer.playerCharacter.domain.model.Background;
 import com.dungeoneer.playerCharacter.domain.model.Feat;
@@ -12,6 +15,7 @@ import com.dungeoneer.playerCharacter.domain.model.Spell;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -117,6 +121,18 @@ public interface ReferenceDataRepository {
     }
 
     default List<Feat> findAllFeatsForLineage(UUID lineageId) {
+        return List.of();
+    }
+
+    default Map<UUID, StatusEffectDto> findStatusEffectsByIds(List<UUID> ids) {
+        return Map.of();
+    }
+
+    default Map<UUID, List<SpellStatusEffectDto>> findSpellStatusEffectsBySpellIds(List<UUID> spellIds) {
+        return Map.of();
+    }
+
+    default List<SpellStatusEffectDto> replaceSpellStatusEffects(UUID spellId, List<SpellStatusEffectRequest> requests) {
         return List.of();
     }
 }

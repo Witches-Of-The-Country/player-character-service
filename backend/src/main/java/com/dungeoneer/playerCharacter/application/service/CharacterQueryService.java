@@ -14,6 +14,7 @@ import com.dungeoneer.playerCharacter.domain.model.ClassProgression;
 import com.dungeoneer.playerCharacter.domain.model.Lineage;
 import com.dungeoneer.playerCharacter.domain.model.PlayerCharacter;
 import com.dungeoneer.playerCharacter.domain.model.Subclass;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,32 +23,49 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
-@Transactional(readOnly = true)
 public class CharacterQueryService implements GetCharacterUseCase, ListCharactersUseCase {
 
     private final PlayerCharacterRepositoryPort playerCharacterRepository;
     private final ReferenceDataRepository referenceDataRepository;
     private final CharacterSheetHydrator characterSheetHydrator;
+    private final SpellSlotSyncService spellSlotSyncService;
+
+    @Autowired
+    public CharacterQueryService(
+            PlayerCharacterRepositoryPort playerCharacterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator characterSheetHydrator,
+            SpellSlotSyncService spellSlotSyncService
+    ) {
+        this.playerCharacterRepository = playerCharacterRepository;
+        this.referenceDataRepository = referenceDataRepository;
+        this.characterSheetHydrator = characterSheetHydrator;
+        this.spellSlotSyncService = spellSlotSyncService;
+    }
 
     public CharacterQueryService(
             PlayerCharacterRepositoryPort playerCharacterRepository,
             ReferenceDataRepository referenceDataRepository,
             CharacterSheetHydrator characterSheetHydrator
     ) {
-        this.playerCharacterRepository = playerCharacterRepository;
-        this.referenceDataRepository = referenceDataRepository;
-        this.characterSheetHydrator = characterSheetHydrator;
+        this(playerCharacterRepository, referenceDataRepository, characterSheetHydrator, null);
     }
 
     @Override
+    @Transactional
     public CharacterSheetResult getCharacter(UUID characterId, UUID userId) {
         PlayerCharacter character = playerCharacterRepository.findByIdAndUserId(characterId, userId)
                 .orElseThrow(() -> new CharacterNotFoundException("Character not found or access denied: " + characterId));
+
+        if (spellSlotSyncService != null) {
+            spellSlotSyncService.syncSlotsIfEmpty(character);
+        }
 
         return characterSheetHydrator.hydrate(character);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<CharacterSummaryResult> listCharacters(UUID userId) {
         List<PlayerCharacter> characters = playerCharacterRepository.findAllByUserIdOrderByUpdatedAtDesc(userId);
         List<CharacterSummaryResult> summaries = new ArrayList<>();

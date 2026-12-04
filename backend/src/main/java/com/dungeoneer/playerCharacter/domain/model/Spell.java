@@ -21,7 +21,7 @@ public class Spell {
     private final String description;
     private final String source;
     private final UUID ownerId;
-    private final String mechanicalProperties;
+    private final SpellMechanics mechanics;
 
     public Spell(
             UUID id,
@@ -38,7 +38,7 @@ public class Spell {
             String description,
             String source,
             UUID ownerId,
-            String mechanicalProperties
+            SpellMechanics mechanics
     ) {
         if (id == null) {
             throw new CharacterValidationException("Spell id cannot be null");
@@ -76,9 +76,7 @@ public class Spell {
         this.description = description.trim();
         this.source = (source != null && !source.trim().isEmpty()) ? source.trim() : "HOMEBREW";
         this.ownerId = ownerId;
-        this.mechanicalProperties = (mechanicalProperties != null && !mechanicalProperties.trim().isEmpty())
-                ? mechanicalProperties.trim()
-                : "{}";
+        this.mechanics = mechanics != null ? mechanics : SpellMechanics.empty();
     }
 
     public Spell(
@@ -97,7 +95,7 @@ public class Spell {
             String source,
             UUID ownerId
     ) {
-        this(id, ruleset, slug, nameEn, name, level, school, castingTime, rangeArea, components, duration, description, source, ownerId, "{}");
+        this(id, ruleset, slug, nameEn, name, level, school, castingTime, rangeArea, components, duration, description, source, ownerId, SpellMechanics.empty());
     }
 
     public UUID getId() {
@@ -156,8 +154,8 @@ public class Spell {
         return ownerId;
     }
 
-    public String getMechanicalProperties() {
-        return mechanicalProperties;
+    public SpellMechanics getMechanics() {
+        return mechanics;
     }
 
     @Override

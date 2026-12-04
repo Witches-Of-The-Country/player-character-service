@@ -230,9 +230,144 @@ public class Srd2014RulesEngine implements RulesEngine {
         return Math.max(1, totalCharacterLevel / 2);
     }
 
+    private static final int[][] FULL_CASTER_SLOTS = {
+            // 1st..9th level slots for caster levels 1..20
+            {2, 0, 0, 0, 0, 0, 0, 0, 0}, // 1
+            {3, 0, 0, 0, 0, 0, 0, 0, 0}, // 2
+            {4, 2, 0, 0, 0, 0, 0, 0, 0}, // 3
+            {4, 3, 0, 0, 0, 0, 0, 0, 0}, // 4
+            {4, 3, 2, 0, 0, 0, 0, 0, 0}, // 5
+            {4, 3, 3, 0, 0, 0, 0, 0, 0}, // 6
+            {4, 3, 3, 1, 0, 0, 0, 0, 0}, // 7
+            {4, 3, 3, 2, 0, 0, 0, 0, 0}, // 8
+            {4, 3, 3, 3, 1, 0, 0, 0, 0}, // 9
+            {4, 3, 3, 3, 2, 0, 0, 0, 0}, // 10
+            {4, 3, 3, 3, 2, 1, 0, 0, 0}, // 11
+            {4, 3, 3, 3, 2, 1, 0, 0, 0}, // 12
+            {4, 3, 3, 3, 2, 1, 1, 0, 0}, // 13
+            {4, 3, 3, 3, 2, 1, 1, 0, 0}, // 14
+            {4, 3, 3, 3, 2, 1, 1, 1, 0}, // 15
+            {4, 3, 3, 3, 2, 1, 1, 1, 0}, // 16
+            {4, 3, 3, 3, 2, 1, 1, 1, 1}, // 17
+            {4, 3, 3, 3, 3, 1, 1, 1, 1}, // 18
+            {4, 3, 3, 3, 3, 2, 1, 1, 1}, // 19
+            {4, 3, 3, 3, 3, 2, 2, 1, 1}  // 20
+    };
+
+    @Override
+    public Map<Integer, Integer> calculateStandardSpellSlots(List<CasterProgression> casters) {
+        if (casters == null || casters.isEmpty()) {
+            return Map.of();
+        }
+        int effectiveLevel = 0;
+        for (CasterProgression c : casters) {
+            if (c.classLevel() <= 0 || c.spellcastingType() == null) continue;
+            switch (c.spellcastingType()) {
+                case FULL -> effectiveLevel += c.classLevel();
+                case HALF -> effectiveLevel += c.classLevel() / 2;
+                case THIRD -> effectiveLevel += c.classLevel() / 3;
+                case PACT, NONE -> { /* Pact Magic is tracked separately */ }
+            }
+        }
+        return slotsForEffectiveLevel(effectiveLevel);
+    }
+
+    public static Map<Integer, Integer> slotsForEffectiveLevel(int effectiveLevel) {
+        if (effectiveLevel <= 0) {
+            return Map.of();
+        }
+        int idx = Math.min(20, effectiveLevel) - 1;
+        int[] row = FULL_CASTER_SLOTS[idx];
+        Map<Integer, Integer> result = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < row.length; i++) {
+            if (row[i] > 0) {
+                result.put(i + 1, row[i]);
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public PactSlotProgression calculatePactMagicSlots(int warlockLevel) {
+        if (warlockLevel <= 0) {
+            return new PactSlotProgression(0, 0);
+        }
+        int count = warlockLevel == 1 ? 1 : (warlockLevel <= 10 ? 2 : (warlockLevel <= 16 ? 3 : 4));
+        int level = Math.min(5, (warlockLevel + 1) / 2);
+        return new PactSlotProgression(count, level);
+    }
+
+    @Override
+    public int calculateSpellSaveDc(int proficiencyBonus, int abilityModifier) {
+        return 8 + proficiencyBonus + abilityModifier;
+    }
+
+    @Override
+    public int calculateSpellAttackBonus(int proficiencyBonus, int abilityModifier) {
+        return proficiencyBonus + abilityModifier;
+    }
+
+    @Override
+    public int calculateMaxPreparedSpells(String classSlug, int classLevel, int abilityModifier) {
+        if (classLevel <= 0) return 0;
+        String slug = classSlug == null ? "" : classSlug.trim().toLowerCase();
+        if ("paladin".equals(slug)) {
+            return Math.max(1, (classLevel / 2) + abilityModifier);
+        }
+        return Math.max(1, classLevel + abilityModifier);
+    }
+
+    @Override
+    public int calculateCantripDiceCount(int baseDiceCount, int totalCharacterLevel) {
+        int multiplier = totalCharacterLevel >= 17 ? 4 : (totalCharacterLevel >= 11 ? 3 : (totalCharacterLevel >= 5 ? 2 : 1));
+        return Math.max(1, baseDiceCount) * multiplier;
+    }
+
+    @Override
+    public int calculateUpcastDiceCount(int baseDiceCount, int baseSpellLevel, int castLevel, int upcastDicePerLevel) {
+        int extraLevels = Math.max(0, castLevel - baseSpellLevel);
+        return Math.max(0, baseDiceCount + (extraLevels * Math.max(0, upcastDicePerLevel)));
+    }
+
     @Override
     public int calculateExhaustionRecovery(int currentExhaustion) {
         return Math.max(0, currentExhaustion - 1);
+    }
+
+    @Override
+    public EncumbranceProfile calculateEncumbrance(int effectiveStrength, String creatureSize, double carriedWeightKg) {
+        int str = Math.max(1, Math.min(30, effectiveStrength));
+        double mult = RulesEngine.sizeMultiplierFor(creatureSize);
+        double weight = ItemWeightParser.roundKg(carriedWeightKg);
+
+        double encumberedThreshold = ItemWeightParser.roundKg(2.5 * str * mult);
+        double heavilyEncumberedThreshold = ItemWeightParser.roundKg(5.0 * str * mult);
+        double carryingCapacity = ItemWeightParser.roundKg(7.5 * str * mult);
+
+        EncumbranceStatus status;
+        int speedPenaltyFeet;
+        if (weight > carryingCapacity) {
+            status = EncumbranceStatus.OVER_CAPACITY;
+            speedPenaltyFeet = 0; // Effective speed capped at 5 ft by hydrator
+        } else if (weight > heavilyEncumberedThreshold) {
+            status = EncumbranceStatus.HEAVILY_ENCUMBERED;
+            speedPenaltyFeet = 20;
+        } else if (weight > encumberedThreshold) {
+            status = EncumbranceStatus.ENCUMBERED;
+            speedPenaltyFeet = 10;
+        } else {
+            status = EncumbranceStatus.NORMAL;
+            speedPenaltyFeet = 0;
+        }
+
+        return new EncumbranceProfile(
+                weight,
+                carryingCapacity,
+                encumberedThreshold,
+                heavilyEncumberedThreshold,
+                status,
+                speedPenaltyFeet
+        );
     }
 
     public static String normalizeAbility(String name) {

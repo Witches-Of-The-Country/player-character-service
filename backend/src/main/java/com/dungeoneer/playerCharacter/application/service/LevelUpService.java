@@ -26,18 +26,30 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
     private final ReferenceDataRepository referenceDataRepository;
     private final CharacterSheetHydrator sheetHydrator;
     private final HpRollRepositoryPort hpRollRepository;
+    private final SpellSlotSyncService spellSlotSyncService;
 
     @Autowired
     public LevelUpService(
             PlayerCharacterRepositoryPort characterRepository,
             ReferenceDataRepository referenceDataRepository,
             CharacterSheetHydrator sheetHydrator,
-            HpRollRepositoryPort hpRollRepository
+            HpRollRepositoryPort hpRollRepository,
+            SpellSlotSyncService spellSlotSyncService
     ) {
         this.characterRepository = characterRepository;
         this.referenceDataRepository = referenceDataRepository;
         this.sheetHydrator = sheetHydrator;
         this.hpRollRepository = hpRollRepository;
+        this.spellSlotSyncService = spellSlotSyncService;
+    }
+
+    public LevelUpService(
+            PlayerCharacterRepositoryPort characterRepository,
+            ReferenceDataRepository referenceDataRepository,
+            CharacterSheetHydrator sheetHydrator,
+            HpRollRepositoryPort hpRollRepository
+    ) {
+        this(characterRepository, referenceDataRepository, sheetHydrator, hpRollRepository, null);
     }
 
     public LevelUpService(
@@ -45,7 +57,7 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
             ReferenceDataRepository referenceDataRepository,
             CharacterSheetHydrator sheetHydrator
     ) {
-        this(characterRepository, referenceDataRepository, sheetHydrator, null);
+        this(characterRepository, referenceDataRepository, sheetHydrator, null, null);
     }
 
     @Override
@@ -355,6 +367,10 @@ public class LevelUpService implements AddExperienceUseCase, LevelUpUseCase {
         // Reload updated character with fresh feats and items
         PlayerCharacter fresh = characterRepository.findByIdAndUserId(characterId, userId)
                 .orElse(saved);
+
+        if (spellSlotSyncService != null) {
+            spellSlotSyncService.syncSlots(fresh);
+        }
 
         return sheetHydrator.hydrate(fresh);
     }
